@@ -1,18 +1,16 @@
-"""Compagnon de souris : dessine ou importe un personnage, puis clique sur Start."""
+"""Compagnon de souris : choisis un personnage, clique sur Lancer."""
 import json
 import math
 import sys
 import tkinter as tk
 from pathlib import Path
-from tkinter import colorchooser, filedialog, messagebox, ttk
+from tkinter import colorchooser, filedialog, messagebox
 
 from PIL import Image, ImageDraw, ImageTk
 
 DOSSIER = Path(__file__).resolve().parent
-CONFIG = DOSSIER / "config.json"
+CONFIG = DOSSIER / "reglages.json"
 DESSIN = DOSSIER / "mon_dessin.png"
-CLE = "#ff00fe"  # couleur rendue invisible autour du personnage
-TOILE = 320
 WINDOWS = sys.platform == "win32"
 if WINDOWS:
     import ctypes
@@ -21,238 +19,277 @@ if WINDOWS:
     except Exception:
         pass
 
-DEFAUT = {"taille": 96, "vitesse": 15, "decalage": 40, "repos": "rebond",
-          "clic": "saut", "duree": 400, "retourner": True,
-          "images": [], "images_clic": []}
+FOND, CARTE, TEXTE, DOUX, ACCENT, STOP, CLE = (
+    "#171a2b", "#232742", "#f4f5ff", "#a5a9c9", "#6c5ce7", "#e0526e", "#ff00fe")
+POLICE = "Segoe UI"
+
+
+def personnage(nom):
+    im = Image.new("RGBA", (256, 256))
+    d = ImageDraw.Draw(im)
+    noir = "#20223a"
+    if nom == "Chat":
+        d.polygon([(45, 120), (55, 25), (120, 75)], fill="#ffa94d")
+        d.polygon([(211, 120), (201, 25), (136, 75)], fill="#ffa94d")
+        d.ellipse((35, 60, 221, 235), fill="#ffa94d")
+        for y in (165, 185):
+            d.line((20, y - 8, 80, y), fill=noir, width=4)
+            d.line((176, y, 236, y - 8), fill=noir, width=4)
+        d.polygon([(118, 160), (138, 160), (128, 172)], fill="#e0526e")
+    elif nom == "Fantôme":
+        d.ellipse((40, 25, 216, 200), fill="#e8eaff")
+        d.rectangle((40, 112, 216, 205), fill="#e8eaff")
+        for x in (40, 99, 157):
+            d.ellipse((x, 175, x + 59, 235), fill="#e8eaff")
+    else:  # Blob
+        d.ellipse((28, 60, 228, 232), fill="#55d6a0")
+        d.ellipse((60, 85, 100, 110), fill="#a8f0d0")
+    for x in (90, 146):
+        d.ellipse((x, 115, x + 22, 147), fill=noir)
+        d.ellipse((x + 4, 120, x + 12, 129), fill="white")
+    d.arc((108, 155, 148, 190), 20, 160, fill=noir, width=5)
+    return im
+
+
+def bouton(parent, texte, action, couleur=CARTE, taille=10):
+    return tk.Button(parent, text=texte, command=action, bg=couleur, fg=TEXTE, bd=0,
+                     activebackground=ACCENT, activeforeground=TEXTE, cursor="hand2",
+                     font=(POLICE, taille, "bold"), padx=14, pady=8)
+
+
+def titre(parent, texte):
+    tk.Label(parent, text=texte, bg=FOND, fg=TEXTE, font=(POLICE, 12, "bold")).pack(anchor="w", pady=(14, 6))
 
 
 class App:
     def __init__(self, root):
         self.root = root
         root.title("Compagnon de souris")
+        root.configure(bg=FOND, padx=24, pady=16)
         root.resizable(False, False)
-        self.cfg = dict(DEFAUT)
+        cfg = {"perso": "Blob", "images": [], "taille": 96, "vitesse": 15,
+               "repos": "Rebondit", "clic": "Saute"}
         try:
-            self.cfg.update(json.loads(CONFIG.read_text(encoding="utf-8")))
+            cfg.update(json.loads(CONFIG.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
-        self.couleur = "#222222"
+        self.perso = cfg["perso"]
+        self.fichiers = cfg["images"]
+        self.v = {k: tk.IntVar(value=cfg[k]) for k in ("taille", "vitesse")}
+        self.v.update({k: tk.StringVar(value=cfg[k]) for k in ("repos", "clic")})
         self.overlay = None
-        self.dernier = None
-        self.dessin = Image.new("RGBA", (TOILE, TOILE))
-        if DESSIN.exists():
-            self.dessin = Image.open(DESSIN).convert("RGBA").resize((TOILE, TOILE))
+        self.t = 0
+        self.debut_clic = None
+        self.appuye = self.gauche = False
         self.interface()
-        self.rafraichir()
+        self.choisir(self.perso)
         root.protocol("WM_DELETE_WINDOW", self.quitter)
+        self.animer()
 
     def interface(self):
-        self.bouton = tk.Button(self.root, text="Start", command=self.basculer,
-                                bg="#1f9d55", fg="white", font=("Segoe UI", 16, "bold"))
-        self.bouton.grid(row=0, column=0, columnspan=2, sticky="ew", padx=10, pady=10)
+        r = self.root
+        self.apercu = tk.Label(r, bg=CARTE, cursor="hand2")
+        self.apercu.pack(fill="x", ipady=4)
+        self.apercu.bind("<Button-1>", lambda e: setattr(self, "debut_clic", self.t))
+        tk.Label(r, text="Clique sur l'aperçu pour tester la réaction", bg=FOND, fg=DOUX,
+                 font=(POLICE, 9)).pack()
 
-        self.toile = tk.Canvas(self.root, width=TOILE, height=TOILE, bg="white", cursor="pencil")
-        self.toile.grid(row=1, column=0, padx=10)
-        self.toile.bind("<Button-1>", self.tracer)
-        self.toile.bind("<B1-Motion>", self.tracer)
-        self.toile.bind("<ButtonRelease-1>", lambda e: setattr(self, "dernier", None))
+        titre(r, "1. Choisis ton personnage")
+        rang = tk.Frame(r, bg=FOND)
+        rang.pack(fill="x")
+        self.choix = {}
+        for nom in ("Blob", "Chat", "Fantôme"):
+            b = self.choix[nom] = bouton(rang, nom, lambda n=nom: self.choisir(n))
+            b.pack(side="left", padx=(0, 6))
+        for nom, texte, action in (("Dessin", "Dessiner", self.atelier), ("Image", "Importer", self.importer)):
+            b = self.choix[nom] = bouton(rang, texte, action)
+            b.pack(side="left", padx=(0, 6))
 
-        p = ttk.Frame(self.root)
-        p.grid(row=1, column=1, sticky="n", padx=10)
-        self.vars = {}
+        titre(r, "2. Règle ses réactions")
+        for cle, texte, options in (("repos", "Au repos", ("Immobile", "Rebondit", "Balance", "Respire")),
+                                    ("clic", "Au clic", ("Saute", "Tourne", "S'écrase", "Tremble"))):
+            f = tk.Frame(r, bg=FOND)
+            f.pack(fill="x", pady=3)
+            tk.Label(f, text=texte, width=9, anchor="w", bg=FOND, fg=DOUX, font=(POLICE, 10)).pack(side="left")
+            for o in options:
+                tk.Radiobutton(f, text=o, value=o, variable=self.v[cle], indicatoron=False, bd=0,
+                               bg=CARTE, fg=TEXTE, selectcolor=ACCENT, activebackground=ACCENT,
+                               activeforeground=TEXTE, font=(POLICE, 9), width=9, pady=5,
+                               cursor="hand2").pack(side="left", padx=2)
+        for cle, texte, mini, maxi in (("taille", "Taille", 48, 160), ("vitesse", "Vitesse", 4, 60)):
+            f = tk.Frame(r, bg=FOND)
+            f.pack(fill="x")
+            tk.Label(f, text=texte, width=9, anchor="w", bg=FOND, fg=DOUX, font=(POLICE, 10)).pack(side="left")
+            tk.Scale(f, from_=mini, to=maxi, orient="horizontal", variable=self.v[cle], showvalue=False,
+                     bg=ACCENT, troughcolor=CARTE, bd=0, highlightthickness=0).pack(side="left", fill="x", expand=True)
 
-        def ligne(texte, widget):
-            ttk.Label(p, text=texte).pack(anchor="w")
-            widget.pack(fill="x", pady=(0, 6))
+        self.lancer = bouton(r, "Lancer mon compagnon", self.basculer, ACCENT, 14)
+        self.lancer.pack(fill="x", pady=(18, 4))
+        self.etat = tk.Label(r, bg=FOND, fg=DOUX, font=(POLICE, 9))
+        self.etat.pack()
 
-        for cle, texte, mini, maxi in (("taille", "Taille", 32, 256), ("vitesse", "Vitesse de suivi", 2, 100),
-                                       ("decalage", "Distance du curseur", 0, 150),
-                                       ("duree", "Durée du clic (ms)", 100, 1500)):
-            v = self.vars[cle] = tk.IntVar(value=self.cfg[cle])
-            ligne(texte, tk.Scale(p, from_=mini, to=maxi, orient="horizontal", variable=v, length=190))
-        for cle, texte, choix in (("repos", "Animation au repos", ["aucune", "rebond", "balancement", "respiration"]),
-                                  ("clic", "Animation au clic", ["aucune", "saut", "rotation", "écrasement", "tremblement"])):
-            v = self.vars[cle] = tk.StringVar(value=self.cfg[cle])
-            ligne(texte, ttk.Combobox(p, textvariable=v, values=choix, state="readonly"))
-        self.vars["retourner"] = tk.BooleanVar(value=self.cfg["retourner"])
-        ttk.Checkbutton(p, text="Se tourne selon la direction", variable=self.vars["retourner"]).pack(anchor="w")
+    def choisir(self, nom):
+        try:
+            if nom == "Image":
+                self.images = [Image.open(f).convert("RGBA") for f in self.fichiers]
+            elif nom == "Dessin":
+                self.images = [Image.open(DESSIN).convert("RGBA")]
+            else:
+                self.images = [personnage(nom)]
+            if not self.images:
+                raise OSError
+        except OSError:
+            nom, self.images = "Blob", [personnage("Blob")]
+        self.perso = nom
+        for n, b in self.choix.items():
+            b.config(bg=ACCENT if n == nom else CARTE)
 
-        outils = ttk.Frame(self.root)
-        outils.grid(row=2, column=0, columnspan=2, pady=10)
-        self.epaisseur = tk.IntVar(value=10)
-        for texte, action in (("Couleur", self.choisir_couleur), ("Gomme", lambda: setattr(self, "couleur", None)),
-                              ("Effacer", self.effacer),
-                              ("Importer images", lambda: self.importer("images")),
-                              ("Images au clic", lambda: self.importer("images_clic")),
-                              ("Utiliser mon dessin", self.utiliser_dessin)):
-            ttk.Button(outils, text=texte, command=action).pack(side="left", padx=2)
-        tk.Scale(outils, from_=2, to=40, orient="horizontal", variable=self.epaisseur).pack(side="left")
+    def importer(self):
+        f = filedialog.askopenfilenames(title="Une image, ou plusieurs pour l'animer",
+                                        filetypes=[("Images", "*.png *.gif *.jpg *.jpeg *.webp")])
+        if f:
+            self.fichiers = list(f)
+            self.choisir("Image")
 
-    # --- dessin et import ---
-    def tracer(self, e):
-        x0, y0 = self.dernier or (e.x, e.y)
-        r = self.epaisseur.get() / 2
-        d = ImageDraw.Draw(self.dessin)
-        encre = self.couleur or (0, 0, 0, 0)
-        d.line((x0, y0, e.x, e.y), fill=encre, width=int(2 * r))
-        d.ellipse((e.x - r, e.y - r, e.x + r, e.y + r), fill=encre)
-        self.dernier = (e.x, e.y)
-        self.rafraichir()
+    def atelier(self):
+        w = tk.Toplevel(self.root, bg=FOND, padx=16, pady=16)
+        w.title("Dessine ton personnage")
+        w.grab_set()
+        dessin = Image.new("RGBA", (384, 384))
+        d = ImageDraw.Draw(dessin)
+        toile = tk.Canvas(w, width=384, height=384, bg="white", cursor="pencil", highlightthickness=0)
+        toile.pack()
+        etat = {"couleur": "#20223a", "avant": None}
 
-    def rafraichir(self):
-        self.apercu = ImageTk.PhotoImage(self.dessin)
-        self.toile.delete("all")
-        self.toile.create_image(0, 0, image=self.apercu, anchor="nw")
+        def tracer(e):
+            x, y = etat["avant"] or (e.x, e.y)
+            c = etat["couleur"]
+            toile.create_line(x, y, e.x + 0.1, e.y, width=14, fill=c, capstyle="round")
+            d.line((x, y, e.x, e.y), fill=c, width=14)
+            d.ellipse((e.x - 7, e.y - 7, e.x + 7, e.y + 7), fill=c)
+            etat["avant"] = (e.x, e.y)
 
-    def choisir_couleur(self):
-        c = colorchooser.askcolor()[1]
-        if c:
-            self.couleur = c
+        toile.bind("<Button-1>", tracer)
+        toile.bind("<B1-Motion>", tracer)
+        toile.bind("<ButtonRelease-1>", lambda e: etat.update(avant=None))
 
-    def effacer(self):
-        self.dessin = Image.new("RGBA", (TOILE, TOILE))
-        self.rafraichir()
+        def couleur():
+            c = colorchooser.askcolor(parent=w)[1]
+            if c:
+                etat["couleur"] = c
 
-    def importer(self, cle):
-        fichiers = filedialog.askopenfilenames(
-            title="Choisis une ou plusieurs images (plusieurs = animation)",
-            filetypes=[("Images", "*.png *.gif *.jpg *.jpeg *.webp *.bmp")])
-        if fichiers:
-            self.cfg[cle] = list(fichiers)
-            self.sauver()
+        def effacer():
+            toile.delete("all")
+            d.rectangle((0, 0, 384, 384), fill=(0, 0, 0, 0))
 
-    def utiliser_dessin(self):
-        self.dessin.save(DESSIN)
-        self.cfg["images"] = [str(DESSIN)]
-        self.cfg["images_clic"] = []
-        self.sauver()
+        def garder():
+            zone = dessin.getbbox()
+            if not zone:
+                messagebox.showinfo("Toile vide", "Dessine quelque chose d'abord.", parent=w)
+                return
+            dessin.crop(zone).save(DESSIN)
+            w.destroy()
+            self.choisir("Dessin")
 
-    def sauver(self):
-        for cle, v in self.vars.items():
-            self.cfg[cle] = v.get()
-        CONFIG.write_text(json.dumps(self.cfg, indent=2), encoding="utf-8")
+        barre = tk.Frame(w, bg=FOND)
+        barre.pack(pady=(12, 0))
+        for texte, action in (("Couleur", couleur), ("Tout effacer", effacer), ("Utiliser ce dessin", garder)):
+            bouton(barre, texte, action, ACCENT if action is garder else CARTE).pack(side="left", padx=4)
 
-    # --- personnage à l'écran ---
-    def charger(self, chemins):
-        images = []
-        for chemin in chemins:
-            try:
-                im = Image.open(chemin)
-                for i in range(getattr(im, "n_frames", 1)):  # GIF animés inclus
-                    im.seek(i)
-                    images.append(im.convert("RGBA"))
-            except OSError:
-                messagebox.showwarning("Image illisible", chemin)
-        return images
+    def cadre(self, taille, fond, dur=False):
+        """Image du personnage à l'instant présent."""
+        im = self.images[(self.t // 150) % len(self.images)].copy()
+        im.thumbnail((taille, taille))
+        if self.gauche:
+            im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        ox = oy = angle = 0
+        sx = sy = 1.0
+        onde = math.sin(self.t / 200)
+        repos, clic = self.v["repos"].get(), self.v["clic"].get()
+        if repos == "Rebondit":
+            oy = -abs(onde) * taille * 0.08
+        elif repos == "Balance":
+            angle = onde * 10
+        elif repos == "Respire":
+            sx = sy = 1 + onde * 0.06
+        if self.debut_clic is not None:
+            p = (self.t - self.debut_clic) / 450
+            if p >= 1:
+                self.debut_clic = None
+            else:
+                arc = math.sin(p * math.pi)
+                if clic == "Saute":
+                    oy -= arc * taille * 0.4
+                elif clic == "Tourne":
+                    angle = p * 360
+                elif clic == "S'écrase":
+                    sx, sy = 1 + arc * 0.3, 1 - arc * 0.4
+                else:
+                    ox = math.sin(p * 40) * 8
+        im = im.resize((max(1, int(im.width * sx)), max(1, int(im.height * sy))))
+        if angle:
+            im = im.rotate(angle, expand=True)
+        masque = im.getchannel("A")
+        if dur:  # bords nets sur fond transparent
+            masque = masque.point(lambda a: 255 if a > 127 else 0)
+        image = Image.new("RGB", (taille * 2, taille * 2), fond)
+        image.paste(im, (int(taille - im.width / 2 + ox), int(taille - im.height / 2 + oy)), masque)
+        return ImageTk.PhotoImage(image)
 
     def basculer(self):
         if self.overlay:
-            self.arreter()
+            self.overlay.destroy()
+            self.overlay = None
+            self.gauche = False
+            self.lancer.config(text="Lancer mon compagnon", bg=ACCENT)
+            self.etat.config(text="")
             return
-        self.sauver()
-        self.normales = self.charger(self.cfg["images"])
-        if not self.normales:
-            if not self.dessin.getbbox():
-                messagebox.showinfo("Aucun personnage", "Dessine ou importe une image d'abord.")
-                return
-            self.normales = [self.dessin.copy()]
-        self.au_clic = self.charger(self.cfg["images_clic"])
-        t = self.cfg["taille"]
-        for im in self.normales + self.au_clic:
-            im.thumbnail((t, t))
-        self.cote = t * 2
         o = self.overlay = tk.Toplevel(self.root)
         o.overrideredirect(True)
         o.attributes("-topmost", True)
-        fond = CLE if WINDOWS else "white"
         if WINDOWS:
             o.attributes("-transparentcolor", CLE)
-        self.vue = tk.Label(o, bg=fond, bd=0)
+        self.vue = tk.Label(o, bg=CLE, bd=0)
         self.vue.pack()
         self.x, self.y = map(float, o.winfo_pointerxy())
-        self.t = 0
-        self.debut_clic = None
-        self.appuye = False
-        self.gauche = False
-        if WINDOWS:  # les clics traversent le personnage
+        if WINDOWS:  # les clics passent à travers le personnage
             o.update_idletasks()
             u = ctypes.windll.user32
             h = u.GetParent(o.winfo_id())
             u.SetWindowLongW(h, -20, u.GetWindowLongW(h, -20) | 0x80000 | 0x20)
-        self.bouton.config(text="Stop", bg="#c0392b")
-        self.root.iconify()
-        self.animer()
+        self.lancer.config(text="Arrêter", bg=STOP)
+        self.etat.config(text="Il suit ta souris. Tu peux réduire cette fenêtre.")
 
     def animer(self):
-        if not self.overlay:
-            return
-        c = self.cfg
         self.t += 30
-        mx, my = self.overlay.winfo_pointerxy()
-        cible_x, cible_y = mx + c["decalage"], my + c["decalage"]
-        k = c["vitesse"] / 100
-        dx = cible_x - self.x
-        self.x += dx * k
-        self.y += (cible_y - self.y) * k
-        if abs(dx) > 3:
-            self.gauche = dx < 0
-
-        if WINDOWS:  # détecte les clics partout sur l'écran
+        if WINDOWS and self.overlay:
             bas = bool(ctypes.windll.user32.GetAsyncKeyState(1) & 0x8000)
             if bas and not self.appuye:
                 self.debut_clic = self.t
             self.appuye = bas
-
-        p = None  # avancement de l'animation de clic, de 0 à 1
-        if self.debut_clic is not None:
-            p = (self.t - self.debut_clic) / c["duree"]
-            if p >= 1:
-                p = self.debut_clic = None
-
-        images = self.au_clic if p is not None and self.au_clic else self.normales
-        im = images[(self.t // 120) % len(images)]
-        if c["retourner"] and self.gauche:
-            im = im.transpose(Image.FLIP_LEFT_RIGHT)
-
-        ox = oy = angle = 0
-        sx = sy = 1.0
-        onde = math.sin(self.t / 200)
-        if c["repos"] == "rebond":
-            oy = -abs(onde) * 8
-        elif c["repos"] == "balancement":
-            angle = onde * 10
-        elif c["repos"] == "respiration":
-            sx = sy = 1 + onde * 0.06
-        if p is not None:
-            arc = math.sin(p * math.pi)
-            if c["clic"] == "saut":
-                oy -= arc * c["taille"] * 0.4
-            elif c["clic"] == "rotation":
-                angle = p * 360
-            elif c["clic"] == "écrasement":
-                sx, sy = 1 + arc * 0.3, 1 - arc * 0.4
-            elif c["clic"] == "tremblement":
-                ox = math.sin(p * 40) * 8
-
-        im = im.resize((max(1, int(im.width * sx)), max(1, int(im.height * sy))))
-        if angle:
-            im = im.rotate(angle, expand=True)
-        masque = im.getchannel("A").point(lambda a: 255 if a > 127 else 0)
-        cadre = Image.new("RGB", (self.cote, self.cote), CLE if WINDOWS else "white")
-        cadre.paste(im, (int((self.cote - im.width) / 2 + ox), int((self.cote - im.height) / 2 + oy)), masque)
-        self.photo = ImageTk.PhotoImage(cadre)
-        self.vue.config(image=self.photo)
-        self.overlay.geometry(f"+{int(self.x - self.cote / 2)}+{int(self.y - self.cote / 2)}")
+        self.photo = self.cadre(96, CARTE)
+        self.apercu.config(image=self.photo)
+        if self.overlay:
+            taille = self.v["taille"].get()
+            mx, my = self.overlay.winfo_pointerxy()
+            k = self.v["vitesse"].get() / 100
+            dx = mx + taille * 0.6 - self.x
+            self.x += dx * k
+            self.y += (my + taille * 0.6 - self.y) * k
+            if abs(dx) > 3:
+                self.gauche = dx < 0
+            self.photo2 = self.cadre(taille, CLE, dur=True)
+            self.vue.config(image=self.photo2)
+            self.overlay.geometry(f"+{int(self.x - taille)}+{int(self.y - taille)}")
         self.root.after(30, self.animer)
 
-    def arreter(self):
-        self.overlay.destroy()
-        self.overlay = None
-        self.bouton.config(text="Start", bg="#1f9d55")
-
     def quitter(self):
-        self.sauver()
-        self.root.destroy()
+        cfg = {k: v.get() for k, v in self.v.items()}
+        cfg.update(perso=self.perso, images=self.fichiers)
+        try:
+            CONFIG.write_text(json.dumps(cfg), encoding="utf-8")
+        finally:
+            self.root.destroy()
 
 
 if __name__ == "__main__":
