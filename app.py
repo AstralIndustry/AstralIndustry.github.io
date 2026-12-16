@@ -65,17 +65,21 @@ def preparer():
 
 
 HTML = """<!doctype html><html lang=fr><meta charset=utf-8><title>Compagnon de souris</title><style>
-:root{--a:#7c5cff}*{box-sizing:border-box;margin:0;font-family:'Segoe UI',system-ui}
-body{height:100vh;display:grid;grid-template-columns:210px 1fr 340px;color:#eef;background:radial-gradient(circle at 80% 0,#2a2160,#0c0e1a 60%)}
-nav,aside{background:#ffffff08;backdrop-filter:blur(20px);padding:22px 14px;display:flex;flex-direction:column;gap:8px}
-main{padding:28px;overflow:auto}h1{font-size:26px}h3{margin:22px 0 10px;font-size:13px;color:#9aa0c8;text-transform:uppercase}
-button,.btn{border:1px solid #ffffff14;background:#ffffff0d;color:#eef;border-radius:12px;padding:10px 16px;cursor:pointer;font-size:14px;transition:.2s}
-button:hover,.btn:hover{background:#ffffff1f;transform:translateY(-2px)}.on{background:var(--a)!important;border-color:var(--a);box-shadow:0 6px 24px #7c5cff66}
-nav button{text-align:left}.row{display:flex;gap:8px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:12px}
-.grid button{display:flex;flex-direction:column;align-items:center;gap:8px}.grid img{width:64px;height:64px;object-fit:contain}
-input[type=range]{width:100%;accent-color:var(--a)}#vue{width:100%;border-radius:18px;background:#0006}
-#go{margin-top:12px;padding:16px;font-size:18px;font-weight:700;background:var(--a)}footer{margin-top:auto;font-size:12px;color:#777ca5;text-align:center}
-canvas{background:#fff;border-radius:14px;width:320px;height:320px;image-rendering:pixelated;cursor:crosshair;touch-action:none;display:block;margin:10px 0}
+:root{--a:#7c5cff}*{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui}
+body{height:100vh;overflow:hidden;display:grid;grid-template-columns:180px minmax(0,1fr) 300px;color:#eef;background:radial-gradient(circle at 70% 0,#2a2160,#0c0e1a 60%)}
+nav,aside{background:#ffffff08;padding:16px 12px;display:flex;flex-direction:column;gap:6px;min-height:0}nav h2{font-size:17px;margin:0 6px 12px}
+main{padding:16px;overflow:auto}#page{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.card{background:#ffffff0b;border:1px solid #ffffff12;border-radius:16px;padding:14px}h1{font-size:21px}h3{margin-bottom:9px;font-size:12px;color:#a6acd6;text-transform:uppercase}
+button,.btn{border:1px solid #ffffff14;background:#ffffff0d;color:#eef;border-radius:10px;padding:9px 14px;cursor:pointer;font-size:14px;transition:background .15s}
+button:hover,.btn:hover{background:#ffffff22}.on{background:var(--a)!important;border-color:var(--a)}
+nav button{text-align:left}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:100px;padding:8px;font-size:12px;overflow:hidden}.grid img{width:56px;height:56px;object-fit:contain}
+input[type=range]{width:100%;accent-color:var(--a)}input[type=color]{width:44px;height:36px;border:0;background:none;cursor:pointer}
+#vue{width:100%;aspect-ratio:1;border-radius:16px;background:#0007;cursor:pointer}
+#go{margin-top:8px;padding:14px;font-size:17px;font-weight:700;background:var(--a)}footer{margin-top:auto;font-size:11px;color:#777ca5;text-align:center}
+canvas{background:#fff;border-radius:12px;width:320px;height:320px;image-rendering:pixelated;cursor:crosshair;touch-action:none;display:block;margin:10px auto}
+@media(max-width:860px){body{grid-template-columns:130px minmax(0,1fr) 220px}}
 </style><nav><h2>AstralIndustry</h2></nav><main></main><aside><img id=vue><button id=go></button><footer>© Droits réservés — AstralIndustry</footer></aside>
 <script>
 const $=s=>document.querySelector(s),base=location.pathname;let E,page='Personnage',pixel=false,encre='#1b1d30';
@@ -85,23 +89,34 @@ const set=(k,v)=>api('regler',{k,v});
 function choix(p,liste,k){const r=el('div',p,{className:'row'});for(const[v,n]of liste)el('button',r,{textContent:n,className:E.c[k]===v?'on':'',onclick:()=>set(k,v)})}
 function tuiles(p,liste,k){const g=el('div',p,{className:'grid'});for(const o of liste){const b=el('button',g,{className:E.c[k]===o.cle?'on':'',onclick:()=>set(k,o.cle)});if(o.img)el('img',b,{src:o.img});el('span',b,{textContent:o.nom})}}
 function fichier(p,texte,dossier,accept){const l=el('label',p,{className:'btn',textContent:texte});el('input',l,{type:'file',accept,hidden:true,onchange:e=>{const f=e.target.files[0],r=new FileReader();r.onload=()=>api('importer',{dossier,nom:f.name,data:r.result});r.readAsDataURL(f)}})}
-function glisse(p,t,k,min,max){const h=el('h3',p,{textContent:t+' : '+E.c[k]});el('input',p,{type:'range',min,max,value:E.c[k],oninput:e=>h.textContent=t+' : '+e.target.value,onchange:e=>set(k,+e.target.value)})}
-function atelier(p){el('h3',p,{textContent:'Dessiner'});const r=el('div',p,{className:'row'});
-for(const[v,n]of[[false,'Normal'],[true,'Pixel']])el('button',r,{textContent:n,className:pixel===v?'on':'',onclick:()=>{pixel=v;dessiner()}});
-el('input',r,{type:'color',value:encre,oninput:e=>encre=e.target.value});let gomme=false;el('button',r,{textContent:'Gomme',onclick:e=>{gomme=!gomme;e.target.classList.toggle('on')}});
-const n=pixel?32:320,c=el('canvas',p,{width:n,height:n}),x=c.getContext('2d');let a;
-const trait=e=>{if(!e.buttons)return a=null;const px=Math.floor(e.offsetX*n/320),py=Math.floor(e.offsetY*n/320);x.globalCompositeOperation=gomme?'destination-out':'source-over';x.fillStyle=x.strokeStyle=encre;
+function glisse(p,t,k,min,max){const h=el('h3',p,{textContent:t+' : '+E.c[k]});let m;el('input',p,{type:'range',min,max,value:E.c[k],oninput:e=>{const v=+e.target.value;h.textContent=t+' : '+v;clearTimeout(m);m=setTimeout(()=>fetch(base+'regler',{method:'POST',body:JSON.stringify({k,v})}),80);E.c[k]=v}})}
+let toile;
+function atelier(){const p=document.createElement('div');p.className='card';let gomme=false,a,n=32;
+const r=el('div',p,{className:'row'}),c=el('canvas',p),x=c.getContext('2d');
+const mode=(v,b)=>{pixel=v;n=v?32:320;c.width=c.height=n;[...r.querySelectorAll('.m')].forEach(o=>o.classList.toggle('on',o===b))};
+for(const[v,t]of[[false,'Normal'],[true,'Pixel']]){const b=el('button',r,{textContent:t,className:'m',onclick:()=>mode(v,b)})}
+el('input',r,{type:'color',value:encre,oninput:e=>encre=e.target.value});
+el('button',r,{textContent:'Gomme',onclick:e=>{gomme=!gomme;e.target.classList.toggle('on',gomme)}});
+el('button',r,{textContent:'Effacer',onclick:()=>x.clearRect(0,0,n,n)});
+const trait=e=>{if(!(e.buttons&1))return a=null;const k=n/c.clientWidth,px=Math.floor(e.offsetX*k),py=Math.floor(e.offsetY*k);x.globalCompositeOperation=gomme?'destination-out':'source-over';x.fillStyle=x.strokeStyle=encre;
 if(pixel)x.fillRect(px,py,1,1);else{x.lineWidth=12;x.lineCap='round';x.beginPath();x.moveTo(...(a||[px,py]));x.lineTo(px+.1,py);x.stroke()}a=[px,py]};
-c.onpointerdown=c.onpointermove=trait;c.onpointerup=()=>a=null;
-el('button',p,{textContent:'Utiliser ce dessin',onclick:()=>api('importer',{dossier:'dessins',nom:pixel?'pixel_':'dessin_',data:c.toDataURL()})})}
-function dessiner(){const nav=$('nav'),m=$('main');nav.querySelectorAll('button').forEach(b=>b.remove());
-for(const n of['Personnage','Chapeau','Animations','Réglages'])el('button',nav,{textContent:n,className:n===page?'on':'',onclick:()=>{page=n;dessiner()}});
-m.textContent='';el('h1',m,{textContent:page});document.documentElement.style.setProperty('--a',E.c.accent);
+c.onpointerdown=c.onpointermove=trait;c.onpointerup=c.onpointerleave=()=>a=null;
+el('button',el('div',p,{className:'row'}),{textContent:'Utiliser ce dessin',className:'on',onclick:()=>{if(!x.getImageData(0,0,n,n).data.some(v=>v))return;page='Personnage';api('importer',{dossier:'dessins',nom:pixel?'pixel_':'dessin_',data:c.toDataURL()})}});
+mode(false,r.querySelector('.m'));return p}
+function carte(p,t){const c=el('div',p,{className:'card'});el('h3',c,{textContent:t});return c}
+let vue='';
+function dessiner(){const nav=$('nav'),m=$('main'),haut=vue===page?m.scrollTop:0;vue=page;nav.querySelectorAll('button').forEach(b=>b.remove());
+for(const n of['Personnage','Dessin','Chapeau','Réglages'])el('button',nav,{textContent:n,className:n===page?'on':'',onclick:()=>{page=n;dessiner()}});
+m.textContent='';const p=el('div',m,{id:'page'});el('h1',p,{textContent:page});document.documentElement.style.setProperty('--a',E.c.accent);
 $('#go').textContent=E.actif?'■  STOP':'▶  START';
-if(page==='Personnage'){el('h3',m,{textContent:'Ta collection'});tuiles(m,E.persos,'perso');el('h3',m,{textContent:'Couleur et import'});const r=el('div',m,{className:'row'});el('input',r,{type:'color',value:E.c.couleur,onchange:e=>set('couleur',e.target.value)});fichier(r,'Importer une image','import','image/*');atelier(m)}
-if(page==='Chapeau'){el('h3',m,{textContent:'Choisis un chapeau'});tuiles(m,E.chapeaux,'chapeau');el('h3',m,{textContent:'Ajouter'});fichier(m,'Importer un PNG','hat','.png');glisse(m,'Taille','chap_taille',30,150);glisse(m,'Hauteur','chap_haut',-100,60)}
-if(page==='Animations'){el('h3',m,{textContent:'Au repos'});choix(m,['Immobile','Rebondit','Balance','Respire'].map(v=>[v,v]),'repos');el('h3',m,{textContent:'Au clic'});choix(m,['Saute','Tourne',"S'écrase",'Tremble'].map(v=>[v,v]),'clic');el('h3',m,{textContent:'Son'});choix(m,[['','Aucun'],...E.sons.map(v=>[v,v])],'son');el('p',m);fichier(m,'Importer un .wav','sound','.wav')}
-if(page==='Réglages'){glisse(m,'Taille','taille',48,180);glisse(m,'Vitesse de suivi','vitesse',3,60);el('h3',m,{textContent:'Couleur du menu'});el('input',m,{type:'color',value:E.c.accent,onchange:e=>set('accent',e.target.value)})}}
+if(page==='Personnage'){tuiles(carte(p,'Ta collection'),E.persos,'perso');const r=el('div',carte(p,'Couleur et import'),{className:'row'});el('input',r,{type:'color',value:E.c.couleur,onchange:e=>set('couleur',e.target.value)});fichier(r,'Importer une image','import','image/*')}
+if(page==='Dessin')p.append(toile||(toile=atelier()));
+if(page==='Chapeau'){const c=carte(p,'Choisis un chapeau');tuiles(c,E.chapeaux,'chapeau');const d=carte(p,'Ajustement');glisse(d,'Taille','chap_taille',30,150);glisse(d,'Hauteur','chap_haut',-100,60);fichier(el('div',d,{className:'row'}),'Importer un PNG','hat','.png')}
+if(page==='Réglages'){const t=carte(p,'Mouvement');glisse(t,'Taille','taille',48,180);glisse(t,'Vitesse de suivi','vitesse',3,60);
+choix(carte(p,'Au repos'),['Immobile','Rebondit','Balance','Respire'].map(v=>[v,v]),'repos');choix(carte(p,'Au clic'),['Saute','Tourne',"S'écrase",'Tremble'].map(v=>[v,v]),'clic');
+const son=carte(p,'Son au clic');choix(son,[['','Aucun'],...E.sons.map(v=>[v,v])],'son');fichier(el('div',son,{className:'row'}),'Importer un .wav','sound','.wav');
+el('input',carte(p,'Couleur du menu'),{type:'color',value:E.c.accent,onchange:e=>set('accent',e.target.value)})}
+m.scrollTop=haut}
 $('#go').onclick=()=>api('basculer');$('#vue').onclick=()=>api('reagir');
 const image=()=>$('#vue').src=base+'apercu?'+Date.now();$('#vue').onload=$('#vue').onerror=()=>setTimeout(image,60);image();
 onpagehide=()=>navigator.sendBeacon(base+'fermer','{}');api('etat');
@@ -311,7 +326,7 @@ def lancer():
     url = f"http://127.0.0.1:{s.server_port}{base}"
     edges = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
     edge = next((e for e in edges if e.is_file()), None)
-    if edge: subprocess.Popen([str(edge), f"--app={url}", "--window-size=1150,780"])
+    if edge: subprocess.Popen([str(edge), f"--app={url}", "--window-size=1020,700"])
     else: webbrowser.open(url)
     racine.mainloop()
 
