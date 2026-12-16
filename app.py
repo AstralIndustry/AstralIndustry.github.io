@@ -1,7 +1,8 @@
 """Compagnon de souris - AstralIndustry"""
-import json, math, random, shutil, struct, sys, tkinter as tk, wave
+import base64, io, json, math, os, queue, secrets, struct, subprocess, sys, threading, time, wave, webbrowser
+import tkinter as tk
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from tkinter import colorchooser, filedialog, messagebox, ttk
 from PIL import Image, ImageDraw, ImageTk
 
 RACINE = Path(__file__).resolve().parent
@@ -63,103 +64,61 @@ def preparer():
             w.writeframes(b"".join(struct.pack("<h", int(9000 * (1 - i / 2200) * math.sin(i * (0.1 + i / 9000)))) for i in range(2200)))
 
 
-def bouton(p, texte, action, fond=None, **kw):
-    fond = fond or CARTE
-    b = tk.Button(p, text=texte, command=action, bg=fond, fg="#ffffff" if fond in (ACC, ROUGE) else TXT, bd=0, activebackground=ACC,
-                  activeforeground=TXT, cursor="hand2", font=(F, 10, "bold"), padx=14, pady=8)
-    b.config(**kw)
-    def entrer(e):
-        b.repos = b["bg"]
-        r, v, bl = (c // 256 for c in b.winfo_rgb(b.repos))
-        b.config(bg="#%02x%02x%02x" % tuple(c + (255 - c) // 8 for c in (r, v, bl)))
-    b.bind("<Enter>", entrer)
-    b.bind("<Leave>", lambda e: b.config(bg=getattr(b, "repos", b["bg"])))
-    return b
-
-
-def curseur_moderne(p, mini, maxi, valeur, action):
-    cv = tk.Canvas(p, width=400, height=26, bg=p["bg"], highlightthickness=0, cursor="hand2")
-    def dessiner(v):
-        x = 12 + 376 * (v - mini) / (maxi - mini)
-        cv.delete("all")
-        cv.create_line(12, 13, 388, 13, width=6, fill=CARTE, capstyle="round")
-        cv.create_line(12, 13, x, 13, width=6, fill=ACC, capstyle="round")
-        cv.create_oval(x - 9, 4, x + 9, 22, fill=TXT, outline=ACC, width=3)
-    def bouger(e):
-        v = round(mini + (maxi - mini) * min(1, max(0, (e.x - 12) / 376)))
-        dessiner(v); action(v)
-    cv.bind("<Button-1>", bouger); cv.bind("<B1-Motion>", bouger)
-    dessiner(valeur)
-    return cv
-
-
-def label(p, texte, taille=10, couleur=None, **kw):
-    return tk.Label(p, text=texte, bg=p["bg"], fg=couleur or DOUX, font=(F, taille, "bold" if taille > 11 else "normal"), **kw)
-
+HTML = """<!doctype html><html lang=fr><meta charset=utf-8><title>Compagnon de souris</title><style>
+:root{--a:#7c5cff}*{box-sizing:border-box;margin:0;font-family:'Segoe UI',system-ui}
+body{height:100vh;display:grid;grid-template-columns:210px 1fr 340px;color:#eef;background:radial-gradient(circle at 80% 0,#2a2160,#0c0e1a 60%)}
+nav,aside{background:#ffffff08;backdrop-filter:blur(20px);padding:22px 14px;display:flex;flex-direction:column;gap:8px}
+main{padding:28px;overflow:auto}h1{font-size:26px}h3{margin:22px 0 10px;font-size:13px;color:#9aa0c8;text-transform:uppercase}
+button,.btn{border:1px solid #ffffff14;background:#ffffff0d;color:#eef;border-radius:12px;padding:10px 16px;cursor:pointer;font-size:14px;transition:.2s}
+button:hover,.btn:hover{background:#ffffff1f;transform:translateY(-2px)}.on{background:var(--a)!important;border-color:var(--a);box-shadow:0 6px 24px #7c5cff66}
+nav button{text-align:left}.row{display:flex;gap:8px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:12px}
+.grid button{display:flex;flex-direction:column;align-items:center;gap:8px}.grid img{width:64px;height:64px;object-fit:contain}
+input[type=range]{width:100%;accent-color:var(--a)}#vue{width:100%;border-radius:18px;background:#0006}
+#go{margin-top:12px;padding:16px;font-size:18px;font-weight:700;background:var(--a)}footer{margin-top:auto;font-size:12px;color:#777ca5;text-align:center}
+canvas{background:#fff;border-radius:14px;width:320px;height:320px;image-rendering:pixelated;cursor:crosshair;touch-action:none;display:block;margin:10px 0}
+</style><nav><h2>AstralIndustry</h2></nav><main></main><aside><img id=vue><button id=go></button><footer>© Droits réservés — AstralIndustry</footer></aside>
+<script>
+const $=s=>document.querySelector(s),base=location.pathname;let E,page='Personnage',pixel=false,encre='#1b1d30';
+const api=async(a,d={})=>{E=await(await fetch(base+a,{method:'POST',body:JSON.stringify(d)})).json();dessiner()};
+function el(tag,parent,props={}){const e=Object.assign(document.createElement(tag),props);parent.append(e);return e}
+const set=(k,v)=>api('regler',{k,v});
+function choix(p,liste,k){const r=el('div',p,{className:'row'});for(const[v,n]of liste)el('button',r,{textContent:n,className:E.c[k]===v?'on':'',onclick:()=>set(k,v)})}
+function tuiles(p,liste,k){const g=el('div',p,{className:'grid'});for(const o of liste){const b=el('button',g,{className:E.c[k]===o.cle?'on':'',onclick:()=>set(k,o.cle)});if(o.img)el('img',b,{src:o.img});el('span',b,{textContent:o.nom})}}
+function fichier(p,texte,dossier,accept){const l=el('label',p,{className:'btn',textContent:texte});el('input',l,{type:'file',accept,hidden:true,onchange:e=>{const f=e.target.files[0],r=new FileReader();r.onload=()=>api('importer',{dossier,nom:f.name,data:r.result});r.readAsDataURL(f)}})}
+function glisse(p,t,k,min,max){const h=el('h3',p,{textContent:t+' : '+E.c[k]});el('input',p,{type:'range',min,max,value:E.c[k],oninput:e=>h.textContent=t+' : '+e.target.value,onchange:e=>set(k,+e.target.value)})}
+function atelier(p){el('h3',p,{textContent:'Dessiner'});const r=el('div',p,{className:'row'});
+for(const[v,n]of[[false,'Normal'],[true,'Pixel']])el('button',r,{textContent:n,className:pixel===v?'on':'',onclick:()=>{pixel=v;dessiner()}});
+el('input',r,{type:'color',value:encre,oninput:e=>encre=e.target.value});let gomme=false;el('button',r,{textContent:'Gomme',onclick:e=>{gomme=!gomme;e.target.classList.toggle('on')}});
+const n=pixel?32:320,c=el('canvas',p,{width:n,height:n}),x=c.getContext('2d');let a;
+const trait=e=>{if(!e.buttons)return a=null;const px=Math.floor(e.offsetX*n/320),py=Math.floor(e.offsetY*n/320);x.globalCompositeOperation=gomme?'destination-out':'source-over';x.fillStyle=x.strokeStyle=encre;
+if(pixel)x.fillRect(px,py,1,1);else{x.lineWidth=12;x.lineCap='round';x.beginPath();x.moveTo(...(a||[px,py]));x.lineTo(px+.1,py);x.stroke()}a=[px,py]};
+c.onpointerdown=c.onpointermove=trait;c.onpointerup=()=>a=null;
+el('button',p,{textContent:'Utiliser ce dessin',onclick:()=>api('importer',{dossier:'dessins',nom:pixel?'pixel_':'dessin_',data:c.toDataURL()})})}
+function dessiner(){const nav=$('nav'),m=$('main');nav.querySelectorAll('button').forEach(b=>b.remove());
+for(const n of['Personnage','Chapeau','Animations','Réglages'])el('button',nav,{textContent:n,className:n===page?'on':'',onclick:()=>{page=n;dessiner()}});
+m.textContent='';el('h1',m,{textContent:page});document.documentElement.style.setProperty('--a',E.c.accent);
+$('#go').textContent=E.actif?'■  STOP':'▶  START';
+if(page==='Personnage'){el('h3',m,{textContent:'Ta collection'});tuiles(m,E.persos,'perso');el('h3',m,{textContent:'Couleur et import'});const r=el('div',m,{className:'row'});el('input',r,{type:'color',value:E.c.couleur,onchange:e=>set('couleur',e.target.value)});fichier(r,'Importer une image','import','image/*');atelier(m)}
+if(page==='Chapeau'){el('h3',m,{textContent:'Choisis un chapeau'});tuiles(m,E.chapeaux,'chapeau');el('h3',m,{textContent:'Ajouter'});fichier(m,'Importer un PNG','hat','.png');glisse(m,'Taille','chap_taille',30,150);glisse(m,'Hauteur','chap_haut',-100,60)}
+if(page==='Animations'){el('h3',m,{textContent:'Au repos'});choix(m,['Immobile','Rebondit','Balance','Respire'].map(v=>[v,v]),'repos');el('h3',m,{textContent:'Au clic'});choix(m,['Saute','Tourne',"S'écrase",'Tremble'].map(v=>[v,v]),'clic');el('h3',m,{textContent:'Son'});choix(m,[['','Aucun'],...E.sons.map(v=>[v,v])],'son');el('p',m);fichier(m,'Importer un .wav','sound','.wav')}
+if(page==='Réglages'){glisse(m,'Taille','taille',48,180);glisse(m,'Vitesse de suivi','vitesse',3,60);el('h3',m,{textContent:'Couleur du menu'});el('input',m,{type:'color',value:E.c.accent,onchange:e=>set('accent',e.target.value)})}}
+$('#go').onclick=()=>api('basculer');$('#vue').onclick=()=>api('reagir');
+const image=()=>$('#vue').src=base+'apercu?'+Date.now();$('#vue').onload=$('#vue').onerror=()=>setTimeout(image,60);image();
+onpagehide=()=>navigator.sendBeacon(base+'fermer','{}');api('etat');
+</script></html>"""
 
 class App:
     def __init__(self, r):
         self.r = r
-        r.title("Compagnon de souris - AstralIndustry"); r.configure(bg=FOND); r.resizable(False, False)
-        cfg = dict(perso="Blob", couleur="#4fe0a8", chapeau="", taille=96, vitesse=15, repos="Rebondit",
-                   clic="Saute", son="pop.wav", chap_taille=70, chap_haut=0,
-                   theme="Nuit", accent="#7c5cff", opacite=94)
-        try: cfg.update(json.loads(CONFIG.read_text(encoding="utf-8")))
+        self.c = dict(perso="Blob", couleur="#4fe0a8", chapeau="", taille=96, vitesse=15, repos="Rebondit",
+                      clic="Saute", son="pop.wav", chap_taille=70, chap_haut=0, accent="#7c5cff")
+        try: self.c.update(json.loads(CONFIG.read_text(encoding="utf-8")))
         except (OSError, ValueError): pass
-        self.c = cfg
         self.overlay = None; self.t = 0; self.clic_t = None; self.appuye = self.gauche = False
-        self.ax, self.ay = 150.0, 130.0
+        self.ax, self.ay = 150.0, 150.0
+        self.file = queue.Queue(); self.vu = time.time(); self.fin = None
+        self.recharger(); self.animer()
 
-        self.recharger(); self.construire("Personnage")
-        r.protocol("WM_DELETE_WINDOW", self.quitter)
-        self.animer()
-
-    def construire(self, depart):
-        global FOND, COTE, CARTE, TXT, DOUX, ACC
-        FOND, COTE, CARTE, TXT, DOUX = THEMES.get(self.c["theme"], THEMES["Nuit"])
-        ACC = self.c["accent"]
-        r = self.r
-        for w in r.winfo_children():
-            if w is not self.overlay: w.destroy()
-        r.configure(bg=FOND); r.attributes("-alpha", self.c["opacite"] / 100)
-        if WIN:  # barre de titre assortie au thème
-            r.update_idletasks()
-            sombre = ctypes.c_int(self.c["theme"] != "Clair")
-            try: ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.windll.user32.GetParent(r.winfo_id()), 20, ctypes.byref(sombre), 4)
-            except Exception: pass
-        pied = tk.Frame(r, bg=COTE); pied.pack(side="bottom", fill="x")
-        label(pied, "© Droits réservés — AstralIndustry", 9).pack(pady=6)
-        menu = tk.Frame(r, bg=COTE, width=180); menu.pack(side="left", fill="y")
-        logo = Image.new("RGBA", (256, 256)); d = ImageDraw.Draw(logo)
-        d.rounded_rectangle((0, 0, 255, 255), 60, fill=ACC)
-        d.polygon([(70, 45), (70, 200), (112, 162), (140, 220), (172, 205), (145, 150), (200, 148)], fill="white")
-        self.logo = ImageTk.PhotoImage(logo.resize((56, 56)))
-        r.iconphoto(True, self.logo)
-        tk.Label(menu, image=self.logo, bg=COTE).pack(pady=(18, 4))
-        label(menu, "AstralIndustry", 12, TXT).pack(padx=24, pady=(0, 16))
-        self.onglets = {}
-        for n in ("Personnage", "Chapeau", "Animations", "Réglages", "Apparence"):
-            icone = {"Personnage": "☺", "Chapeau": "♛", "Animations": "✦", "Réglages": "⚙", "Apparence": "◐"}[n]
-            b = self.onglets[n] = bouton(menu, f"{icone}   {n}", lambda n=n: self.page(n), COTE, anchor="w", pady=11)
-            b.pack(fill="x", padx=8, pady=2)
-
-        droite = tk.Frame(r, bg=FOND); droite.pack(side="right", fill="y", padx=(0, 18), pady=18)
-        label(droite, "Aperçu en direct", 12, TXT).pack(anchor="w")
-        self.scene = tk.Canvas(droite, width=300, height=300, bg=CARTE, highlightthickness=0, cursor="hand2")
-        self.scene.pack(pady=8)
-        self.scene.bind("<Button-1>", lambda e: self.reagir())
-        label(droite, "Le point = ta souris. Clique pour tester.", 9).pack()
-        self.lancer = bouton(droite, "▶  START", self.basculer, ACC, font=(F, 16, "bold"), pady=12)
-        self.lancer.pack(fill="x", pady=(16, 0))
-        self.etat = label(droite, "●  À l'arrêt"); self.etat.pack(pady=8)
-
-        self.centre = tk.Frame(r, bg=FOND, width=430, height=520)
-        self.centre.pack(side="left", padx=18, pady=18); self.centre.pack_propagate(False)
-        if self.overlay:
-            self.lancer.config(text="■  STOP", bg=ROUGE); self.etat.config(text="●  Actif : il suit ta souris")
-        self.page(depart)
-
-    # ---------- images ----------
     def images_de(self, cle):
         if cle in ("Blob", "Chat", "Fantôme"): return [perso(cle, self.c["couleur"])]
         p = RACINE / cle
@@ -198,180 +157,6 @@ class App:
             self.c["perso"] = "Blob"; src = self.images_de("Blob")
         self.images = [self.habiller(i) for i in src]
 
-    def regler(self, cle, val):
-        self.c[cle] = val; self.recharger()
-        if cle == "opacite": self.r.attributes("-alpha", val / 100)
-
-    # ---------- pages ----------
-    def page(self, nom):
-        self.nom_page = nom
-        for n, b in self.onglets.items():
-            b.repos = ACC if n == nom else COTE; b.config(bg=b.repos, fg="#ffffff" if n == nom else TXT)
-        for w in self.centre.winfo_children(): w.destroy()
-        label(self.centre, nom, 20, TXT).pack(anchor="w")
-        aide = {"Personnage": "Choisis, dessine ou importe ton compagnon.",
-                "Chapeau": "Ajoute une touche personnelle.",
-                "Animations": "Décide comment il réagit.",
-                "Réglages": "Ajuste sa taille et sa vitesse.",
-                "Apparence": "Personnalise ton menu."}[nom]
-        label(self.centre, aide).pack(anchor="w")
-        tk.Frame(self.centre, bg=ACC, height=3, width=48).pack(anchor="w", pady=(6, 8))
-        getattr(self, "p_" + nom.lower().replace("é", "e"))(self.centre)
-
-    def rangee(self, p):
-        f = tk.Frame(p, bg=FOND); f.pack(anchor="w", pady=6); return f
-
-    def grille(self, p, elements, choisi, action, hauteur):
-        zone = tk.Frame(p, bg=FOND); zone.pack(fill="x", pady=6)
-        cv = tk.Canvas(zone, bg=FOND, height=hauteur, width=405, highlightthickness=0)
-        st = ttk.Style(); st.theme_use("clam")
-        st.configure("Vertical.TScrollbar", background=CARTE, troughcolor=FOND, bordercolor=FOND,
-                     arrowcolor=DOUX, lightcolor=CARTE, darkcolor=CARTE)
-        sb = ttk.Scrollbar(zone, command=cv.yview); cv.config(yscrollcommand=sb.set)
-        cv.pack(side="left"); sb.pack(side="right", fill="y")
-        f = tk.Frame(cv, bg=FOND); cv.create_window(0, 0, window=f, anchor="nw")
-        f.bind("<Configure>", lambda e: cv.config(scrollregion=cv.bbox("all")))
-        cv.bind_all("<MouseWheel>", lambda e: cv.winfo_exists() and cv.yview_scroll(-e.delta // 120, "units"))
-        self.vignettes = getattr(self, "vignettes", [])[-60:]
-        for i, (cle, nom) in enumerate(elements):
-            try: im = self.images_de(cle)[0] if cle else Image.new("RGBA", (64, 64))
-            except (OSError, IndexError): continue
-            im.thumbnail((64, 64))
-            ph = ImageTk.PhotoImage(im); self.vignettes.append(ph)
-            def clic(c=cle): action(c); self.page(self.nom_page)
-            bouton(f, nom[:12], clic, ACC if cle == choisi else CARTE, image=ph, compound="top",
-                   width=100, height=100, padx=4, font=(F, 9)).grid(row=i // 3, column=i % 3, padx=5, pady=5)
-
-    def fichiers(self, dossier):
-        return [(f.relative_to(RACINE).as_posix(), f.stem) for f in sorted(DOSSIERS[dossier].iterdir())
-                if f.is_dir() or f.suffix.lower() in EXT]
-
-    def p_personnage(self, p):
-        liste = [(n, n) for n in ("Blob", "Chat", "Fantôme")] + self.fichiers("dessins") + self.fichiers("import") + self.fichiers("animations")
-        self.grille(p, liste, self.c["perso"], lambda c: self.regler("perso", c), 300)
-        f = self.rangee(p)
-        bouton(f, "Dessin normal", lambda: self.atelier(False)).pack(side="left", padx=(0, 6))
-        bouton(f, "Dessin pixel", lambda: self.atelier(True)).pack(side="left", padx=(0, 6))
-        bouton(f, "Importer", lambda: self.importer("import")).pack(side="left")
-        label(p, "Couleur (Blob, Chat, Fantôme)").pack(anchor="w")
-        f = self.rangee(p)
-        for col in ("#4fe0a8", "#ffa94d", "#e8eaff", "#ff7eb6", "#5ab8ff", "#ffd23f"):
-            bouton(f, "  ", lambda c=col: self.regler("couleur", c), col).pack(side="left", padx=3)
-        def libre():
-            c = colorchooser.askcolor()[1]
-            if c: self.regler("couleur", c)
-        bouton(f, "+", libre).pack(side="left", padx=3)
-
-    def p_chapeau(self, p):
-        self.grille(p, [("", "Aucun")] + self.fichiers("hat"), self.c["chapeau"], lambda c: self.regler("chapeau", c), 230)
-        bouton(p, "Importer un chapeau (PNG)", lambda: self.importer("hat")).pack(anchor="w")
-        self.curseur(p, "Taille du chapeau", "chap_taille", 30, 150)
-        self.curseur(p, "Hauteur du chapeau", "chap_haut", -100, 60)
-
-    def p_animations(self, p):
-        for cle, titre, options in (("repos", "Au repos", ("Immobile", "Rebondit", "Balance", "Respire")),
-                                    ("clic", "Au clic", ("Saute", "Tourne", "S'écrase", "Tremble"))):
-            label(p, titre, 12, TXT).pack(anchor="w", pady=(14, 0))
-            f = self.rangee(p)
-            for o in options:
-                bouton(f, o, lambda c=cle, o=o: (self.c.update({c: o}), self.reagir(), self.page("Animations")),
-                       ACC if self.c[cle] == o else CARTE, width=7, padx=6).pack(side="left", padx=3)
-        label(p, "Son au clic", 12, TXT).pack(anchor="w", pady=(14, 0))
-        f = self.rangee(p)
-        for s in [""] + [x.name for x in sorted(DOSSIERS["sound"].glob("*.wav"))][:3]:
-            bouton(f, s[:-4] or "Aucun", lambda s=s: (self.c.update(son=s), self.reagir(), self.page("Animations")),
-                   ACC if self.c["son"] == s else CARTE).pack(side="left", padx=3)
-        bouton(f, "+ .wav", lambda: self.importer("sound")).pack(side="left", padx=3)
-        label(p, "Animation image par image : mets un GIF, ou un dossier\nd'images, dans « animations ».", justify="left").pack(anchor="w", pady=16)
-
-    def p_reglages(self, p):
-        self.curseur(p, "Taille", "taille", 48, 180)
-        self.curseur(p, "Vitesse de suivi", "vitesse", 3, 60)
-        label(p, "Vos fichiers sont rangés ici :\n" + str(RACINE), wraplength=400, justify="left").pack(anchor="w", pady=24)
-
-    def p_apparence(self, p):
-        def changer(cle, val):
-            self.c[cle] = val; self.construire("Apparence")
-        label(p, "Thème", 12, TXT).pack(anchor="w", pady=(10, 0))
-        f = self.rangee(p)
-        for n in THEMES:
-            bouton(f, n, lambda n=n: changer("theme", n), ACC if self.c["theme"] == n else CARTE, width=9).pack(side="left", padx=(0, 6))
-        label(p, "Couleur principale", 12, TXT).pack(anchor="w", pady=(14, 0))
-        f = self.rangee(p)
-        for col in ("#7c5cff", "#2f80ed", "#00a884", "#d97757", "#e0457b"):
-            bouton(f, "✓" if self.c["accent"] == col else "  ", lambda c=col: changer("accent", c), col, width=2).pack(side="left", padx=(0, 6))
-        def libre():
-            c = colorchooser.askcolor()[1]
-            if c: changer("accent", c)
-        bouton(f, "+", libre).pack(side="left")
-        self.curseur(p, "Opacité du menu (%)", "opacite", 60, 100)
-
-    def curseur(self, p, titre, cle, mini, maxi):
-        l = label(p, f"{titre} : {self.c[cle]}", 12, TXT); l.pack(anchor="w", pady=(16, 4))
-        def change(v):
-            if int(v) != self.c[cle]:
-                self.regler(cle, int(v)); l.config(text=f"{titre} : {v}")
-        curseur_moderne(p, mini, maxi, self.c[cle], change).pack(anchor="w")
-
-    def importer(self, dossier):
-        types = [("Son WAV", "*.wav")] if dossier == "sound" else [("Images", "*.png *.gif *.jpg *.jpeg *.webp")]
-        for f in filedialog.askopenfilenames(filetypes=types):
-            dest = DOSSIERS[dossier] / Path(f).name
-            if Path(f).resolve() != dest.resolve(): shutil.copy2(f, dest)
-            cle = dest.relative_to(RACINE).as_posix()
-            if dossier == "import": self.regler("perso", cle)
-            elif dossier == "hat": self.regler("chapeau", cle)
-            else: self.c["son"] = dest.name
-        self.page(self.nom_page)
-
-    def atelier(self, pixel):
-        w = tk.Toplevel(self.r, bg=FOND, padx=16, pady=16); w.title("Dessin pixel" if pixel else "Dessin normal"); w.grab_set()
-        n = 32 if pixel else 384
-        k = 384 // n
-        img = Image.new("RGBA", (n, n)); d = ImageDraw.Draw(img)
-        cv = tk.Canvas(w, width=384, height=384, bg="white", highlightthickness=0, cursor="pencil"); cv.pack()
-        e_ = {"col": NOIR, "avant": None}
-        ep = tk.IntVar(value=1 if pixel else 14)
-
-        def vue():
-            e_["photo"] = ImageTk.PhotoImage(img.resize((384, 384), Image.NEAREST))
-            cv.delete("all"); cv.create_image(0, 0, image=e_["photo"], anchor="nw")
-            if pixel:
-                for i in range(0, 385, k):
-                    cv.create_line(i, 0, i, 384, fill="#ddd"); cv.create_line(0, i, 384, i, fill="#ddd")
-
-        def tracer(e):
-            x, y = e.x // k, e.y // k
-            a = e_["avant"] or (x, y)
-            t = ep.get(); col = e_["col"] or (0, 0, 0, 0)
-            d.line((*a, x, y), fill=col, width=t)
-            if t > 1: d.ellipse((x - t // 2, y - t // 2, x + t // 2, y + t // 2), fill=col)
-            e_["avant"] = (x, y); vue()
-
-        cv.bind("<Button-1>", tracer); cv.bind("<B1-Motion>", tracer)
-        cv.bind("<ButtonRelease-1>", lambda e: e_.update(avant=None))
-
-        def couleur():
-            c = colorchooser.askcolor(parent=w)[1]
-            if c: e_["col"] = c
-
-        def garder():
-            if not img.getbbox(): return messagebox.showinfo("Vide", "Dessine d'abord.", parent=w)
-            prefixe = "pixel_" if pixel else "dessin_"
-            i = 1
-            while (DOSSIERS["dessins"] / f"{prefixe}{i}.png").exists(): i += 1
-            f = DOSSIERS["dessins"] / f"{prefixe}{i}.png"
-            img.crop(img.getbbox()).save(f); w.destroy()
-            self.regler("perso", f.relative_to(RACINE).as_posix()); self.page("Personnage")
-
-        b = tk.Frame(w, bg=FOND); b.pack(pady=(10, 0))
-        tk.Scale(b, from_=1, to=4 if pixel else 40, variable=ep, orient="horizontal", bg=FOND, fg=TXT, highlightthickness=0).pack(side="left")
-        for t, a in (("Couleur", couleur), ("Gomme", lambda: e_.update(col=None)),
-                     ("Effacer", lambda: (d.rectangle((0, 0, n, n), fill=(0, 0, 0, 0)), vue())), ("Enregistrer", garder)):
-            bouton(b, t, a, ACC if a is garder else CARTE, padx=8).pack(side="left", padx=3)
-        vue()
-
-    # ---------- animation ----------
     def reagir(self):
         self.clic_t = self.t
         son = DOSSIERS["sound"] / self.c["son"]
@@ -402,11 +187,54 @@ class App:
         fond.paste(im, (int((cote - im.width) / 2 + ox), int((cote - im.height) / 2 + oy)))
         return fond
 
+    def uri(self, cle):
+        try:
+            im = self.images_de(cle)[0]; im.thumbnail((96, 96)); b = io.BytesIO(); im.save(b, "PNG")
+            return "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()
+        except (OSError, IndexError): return ""
+
+    def liste(self, *dossiers):
+        return [f.relative_to(RACINE).as_posix() for d in dossiers for f in sorted(DOSSIERS[d].iterdir())
+                if f.is_dir() or f.suffix.lower() in EXT]
+
+    def etat(self):
+        o = lambda cle: {"cle": cle, "nom": Path(cle).stem[:14], "img": self.uri(cle)}
+        return {"c": self.c, "actif": bool(self.overlay),
+                "persos": [o(c) for c in ["Blob", "Chat", "Fantôme"] + self.liste("dessins", "import", "animations")],
+                "chapeaux": [{"cle": "", "nom": "Aucun", "img": ""}] + [o(c) for c in self.liste("hat")],
+                "sons": sorted(f.name for f in DOSSIERS["sound"].glob("*.wav"))}
+
+    def action(self, nom, d):
+        if nom == "regler" and d["k"] in self.c:
+            self.c[d["k"]] = d["v"]; self.recharger()
+            if d["k"] in ("son", "clic"): self.reagir()
+            CONFIG.write_text(json.dumps(self.c), encoding="utf-8")
+        elif nom == "importer" and d["dossier"] in DOSSIERS:
+            dossier, fichier = DOSSIERS[d["dossier"]], Path(d["nom"]).name
+            if d["dossier"] == "dessins":
+                fichier = f"{'pixel' if 'pixel' in fichier else 'dessin'}_{int(time.time())}.png"
+            if Path(fichier).suffix.lower() in EXT + (".wav",):
+                (dossier / fichier).write_bytes(base64.b64decode(d["data"].split(",", 1)[1]))
+                cle = (dossier / fichier).relative_to(RACINE).as_posix()
+                k = {"hat": "chapeau", "sound": "son"}.get(d["dossier"], "perso")
+                self.action("regler", {"k": k, "v": fichier if k == "son" else cle})
+        elif nom == "basculer": self.basculer()
+        elif nom == "reagir": self.reagir()
+        return self.etat()
+
+    def apercu(self):
+        k = self.c["vitesse"] / 100
+        px, py = 150 + 95 * math.cos(self.t / 900), 165 + 55 * math.sin(self.t / 600)
+        dx = px - self.ax; self.ax += dx * min(1, k * 2); self.ay += (py - self.ay) * min(1, k * 2)
+        scene = Image.new("RGBA", (300, 300))
+        im = self.cadre(self.c["taille"], dx < 0)
+        scene.paste(im, (int(self.ax - im.width / 2), int(self.ay - im.height / 2)), im)
+        ImageDraw.Draw(scene).ellipse((px - 6, py - 6, px + 6, py + 6), fill="white")
+        b = io.BytesIO(); scene.save(b, "PNG", compress_level=1); return b.getvalue()
+
     def basculer(self):
         if self.overlay:
-            self.overlay.destroy(); self.overlay = None
-            self.lancer.config(text="▶  START", bg=ACC); self.lancer.repos = ACC
-            self.etat.config(text="●  À l'arrêt", fg=DOUX); return
+            self.overlay.destroy(); self.overlay = None; return
         o = self.overlay = tk.Toplevel(self.r)
         o.overrideredirect(True); o.attributes("-topmost", True)
         if WIN: o.attributes("-transparentcolor", CLE)
@@ -415,19 +243,18 @@ class App:
         if WIN:
             o.update_idletasks(); u = ctypes.windll.user32; h = u.GetParent(o.winfo_id())
             u.SetWindowLongW(h, -20, u.GetWindowLongW(h, -20) | 0x80000 | 0x20)
-        self.lancer.config(text="■  STOP", bg=ROUGE); self.lancer.repos = ROUGE
-        self.etat.config(text="●  Actif : il suit ta souris", fg="#4fe0a8")
 
     def animer(self):
         self.t += 30
         k = self.c["vitesse"] / 100
-        # aperçu : le personnage suit un point qui se déplace
-        px, py = 150 + 100 * math.cos(self.t / 900), 160 + 60 * math.sin(self.t / 600)
-        dx = px - self.ax; self.ax += dx * k; self.ay += (py - self.ay) * k
-        self.apercu = ImageTk.PhotoImage(self.cadre(self.c["taille"], dx < 0))
-        self.scene.delete("all")
-        self.scene.create_image(self.ax, self.ay, image=self.apercu)
-        self.scene.create_oval(px - 5, py - 5, px + 5, py + 5, fill=TXT, outline=ACC, width=3)
+        while not self.file.empty():
+            fn, boite, fait = self.file.get()
+            try: boite.append(fn())
+            except Exception as e: boite.append(e)
+            fait.set()
+        maintenant = time.time()
+        if (self.fin and maintenant > self.fin) or maintenant - self.vu > 150:
+            self.r.destroy(); return
         if self.overlay:
             if WIN:
                 bas = bool(ctypes.windll.user32.GetAsyncKeyState(1) & 0x8000)
@@ -444,13 +271,50 @@ class App:
             self.overlay.geometry(f"+{int(self.x - im.width / 2)}+{int(self.y - im.height / 2)}")
         self.r.after(30, self.animer)
 
-    def quitter(self):
-        try: CONFIG.write_text(json.dumps(self.c), encoding="utf-8")
-        finally: self.r.destroy()
+def lancer():
+    preparer()
+    racine = tk.Tk(); racine.withdraw()
+    app = App(racine)
+    base = f"/{secrets.token_urlsafe(16)}/"
+
+    def principal(fn):
+        boite, fait = [], threading.Event()
+        app.file.put((fn, boite, fait)); fait.wait(10)
+        if not boite or isinstance(boite[0], Exception): raise RuntimeError(boite)
+        return boite[0]
+
+    class Web(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+        def envoyer(self, data, type_):
+            self.send_response(200); self.send_header("Content-Type", type_)
+            self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(data)
+
+        def do_GET(self):
+            if not self.path.startswith(base): return self.send_error(404)
+            app.vu, app.fin = time.time(), None
+            if self.path[len(base):].startswith("apercu"):
+                self.envoyer(principal(app.apercu), "image/png")
+            else: self.envoyer(HTML.encode(), "text/html; charset=utf-8")
+
+        def do_POST(self):
+            if not self.path.startswith(base): return self.send_error(404)
+            d = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+            nom = self.path[len(base):]
+            if nom == "fermer":
+                app.fin = time.time() + 3; return self.envoyer(b"{}", "application/json")
+            app.vu, app.fin = time.time(), None
+            self.envoyer(json.dumps(principal(lambda: app.action(nom, d))).encode(), "application/json")
+
+    s = ThreadingHTTPServer(("127.0.0.1", 0), Web)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{s.server_port}{base}"
+    edges = [Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")]
+    edge = next((e for e in edges if e.is_file()), None)
+    if edge: subprocess.Popen([str(edge), f"--app={url}", "--window-size=1150,780"])
+    else: webbrowser.open(url)
+    racine.mainloop()
 
 
 if __name__ == "__main__":
-    preparer()
-    racine = tk.Tk()
-    App(racine)
-    racine.mainloop()
+    lancer()
