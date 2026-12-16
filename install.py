@@ -2,13 +2,40 @@
 import shutil
 import subprocess
 import sys
+import tkinter as tk
 from pathlib import Path
+from tkinter import filedialog
 
 source = Path(__file__).resolve().parent
 defaut = Path.home() / "CompagnonSouris"
 
-reponse = input(f"Où stocker les fichiers ? (Entrée = {defaut}) : ").strip().strip('"')
-dossier = Path(reponse).expanduser().resolve() if reponse else defaut
+fenetre = tk.Tk()
+fenetre.title("Installation du Compagnon de souris")
+fenetre.resizable(False, False)
+choix = tk.StringVar(value=str(defaut))
+valide = tk.BooleanVar(value=False)
+
+
+def parcourir():
+    chemin = filedialog.askdirectory(title="Où stocker les fichiers ?")
+    if chemin:
+        choix.set(str(Path(chemin) / "CompagnonSouris"))
+
+
+def installer():
+    valide.set(True)
+    fenetre.quit()
+
+
+tk.Label(fenetre, text="Où stocker les fichiers ?").pack(anchor="w", padx=12, pady=(12, 4))
+tk.Entry(fenetre, textvariable=choix, width=55).pack(padx=12)
+tk.Button(fenetre, text="Choisir un dossier", command=parcourir).pack(pady=6)
+tk.Button(fenetre, text="Installer", command=installer).pack(pady=(0, 12))
+fenetre.mainloop()
+if not valide.get():
+    sys.exit("Installation annulée.")
+dossier = Path(choix.get()).expanduser().resolve()
+fenetre.destroy()
 
 try:
     dossier.mkdir(parents=True, exist_ok=True)
