@@ -17,6 +17,9 @@ FOND, COTE, CARTE, TXT, DOUX, ACC, ROUGE, CLE = ("#0f1120", "#171a2e", "#222640"
     "#f5f6ff", "#8f95bd", "#7c5cff", "#ef5777", "#ff00fe")
 F = "Segoe UI"
 NOIR = "#1b1d30"
+THEMES = {"Nuit": ("#0f1120", "#171a2e", "#222640", "#f5f6ff", "#8f95bd"),
+          "Graphite": ("#1f1e1d", "#171615", "#302e2c", "#f3f1ea", "#a8a49b"),
+          "Clair": ("#faf9f5", "#efede6", "#e4e1d8", "#24231f", "#6e6b63")}
 EXT = (".png", ".gif", ".jpg", ".jpeg", ".webp")
 
 
@@ -60,8 +63,9 @@ def preparer():
             w.writeframes(b"".join(struct.pack("<h", int(9000 * (1 - i / 2200) * math.sin(i * (0.1 + i / 9000)))) for i in range(2200)))
 
 
-def bouton(p, texte, action, fond=CARTE, **kw):
-    b = tk.Button(p, text=texte, command=action, bg=fond, fg=TXT, bd=0, activebackground=ACC,
+def bouton(p, texte, action, fond=None, **kw):
+    fond = fond or CARTE
+    b = tk.Button(p, text=texte, command=action, bg=fond, fg="#ffffff" if fond in (ACC, ROUGE) else TXT, bd=0, activebackground=ACC,
                   activeforeground=TXT, cursor="hand2", font=(F, 10, "bold"), padx=14, pady=8)
     b.config(**kw)
     def entrer(e):
@@ -89,8 +93,8 @@ def curseur_moderne(p, mini, maxi, valeur, action):
     return cv
 
 
-def label(p, texte, taille=10, couleur=DOUX, **kw):
-    return tk.Label(p, text=texte, bg=p["bg"], fg=couleur, font=(F, taille, "bold" if taille > 11 else "normal"), **kw)
+def label(p, texte, taille=10, couleur=None, **kw):
+    return tk.Label(p, text=texte, bg=p["bg"], fg=couleur or DOUX, font=(F, taille, "bold" if taille > 11 else "normal"), **kw)
 
 
 class App:
@@ -98,13 +102,31 @@ class App:
         self.r = r
         r.title("Compagnon de souris - AstralIndustry"); r.configure(bg=FOND); r.resizable(False, False)
         cfg = dict(perso="Blob", couleur="#4fe0a8", chapeau="", taille=96, vitesse=15, repos="Rebondit",
-                   clic="Saute", son="pop.wav", chap_taille=70, chap_haut=0)
+                   clic="Saute", son="pop.wav", chap_taille=70, chap_haut=0,
+                   theme="Nuit", accent="#7c5cff", opacite=94)
         try: cfg.update(json.loads(CONFIG.read_text(encoding="utf-8")))
         except (OSError, ValueError): pass
         self.c = cfg
         self.overlay = None; self.t = 0; self.clic_t = None; self.appuye = self.gauche = False
         self.ax, self.ay = 150.0, 130.0
 
+        self.recharger(); self.construire("Personnage")
+        r.protocol("WM_DELETE_WINDOW", self.quitter)
+        self.animer()
+
+    def construire(self, depart):
+        global FOND, COTE, CARTE, TXT, DOUX, ACC
+        FOND, COTE, CARTE, TXT, DOUX = THEMES.get(self.c["theme"], THEMES["Nuit"])
+        ACC = self.c["accent"]
+        r = self.r
+        for w in r.winfo_children():
+            if w is not self.overlay: w.destroy()
+        r.configure(bg=FOND); r.attributes("-alpha", self.c["opacite"] / 100)
+        if WIN:  # barre de titre assortie au thème
+            r.update_idletasks()
+            sombre = ctypes.c_int(self.c["theme"] != "Clair")
+            try: ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.windll.user32.GetParent(r.winfo_id()), 20, ctypes.byref(sombre), 4)
+            except Exception: pass
         pied = tk.Frame(r, bg=COTE); pied.pack(side="bottom", fill="x")
         label(pied, "© Droits réservés — AstralIndustry", 9).pack(pady=6)
         menu = tk.Frame(r, bg=COTE, width=180); menu.pack(side="left", fill="y")
@@ -116,8 +138,9 @@ class App:
         tk.Label(menu, image=self.logo, bg=COTE).pack(pady=(18, 4))
         label(menu, "AstralIndustry", 12, TXT).pack(padx=24, pady=(0, 16))
         self.onglets = {}
-        for n in ("Personnage", "Chapeau", "Animations", "Réglages"):
-            b = self.onglets[n] = bouton(menu, n, lambda n=n: self.page(n), COTE, anchor="w", pady=11)
+        for n in ("Personnage", "Chapeau", "Animations", "Réglages", "Apparence"):
+            icone = {"Personnage": "☺", "Chapeau": "♛", "Animations": "✦", "Réglages": "⚙", "Apparence": "◐"}[n]
+            b = self.onglets[n] = bouton(menu, f"{icone}   {n}", lambda n=n: self.page(n), COTE, anchor="w", pady=11)
             b.pack(fill="x", padx=8, pady=2)
 
         droite = tk.Frame(r, bg=FOND); droite.pack(side="right", fill="y", padx=(0, 18), pady=18)
@@ -132,9 +155,9 @@ class App:
 
         self.centre = tk.Frame(r, bg=FOND, width=430, height=520)
         self.centre.pack(side="left", padx=18, pady=18); self.centre.pack_propagate(False)
-        self.recharger(); self.page("Personnage")
-        r.protocol("WM_DELETE_WINDOW", self.quitter)
-        self.animer()
+        if self.overlay:
+            self.lancer.config(text="■  STOP", bg=ROUGE); self.etat.config(text="●  Actif : il suit ta souris")
+        self.page(depart)
 
     # ---------- images ----------
     def images_de(self, cle):
@@ -177,18 +200,20 @@ class App:
 
     def regler(self, cle, val):
         self.c[cle] = val; self.recharger()
+        if cle == "opacite": self.r.attributes("-alpha", val / 100)
 
     # ---------- pages ----------
     def page(self, nom):
         self.nom_page = nom
         for n, b in self.onglets.items():
-            b.repos = ACC if n == nom else COTE; b.config(bg=b.repos)
+            b.repos = ACC if n == nom else COTE; b.config(bg=b.repos, fg="#ffffff" if n == nom else TXT)
         for w in self.centre.winfo_children(): w.destroy()
         label(self.centre, nom, 20, TXT).pack(anchor="w")
         aide = {"Personnage": "Choisis, dessine ou importe ton compagnon.",
                 "Chapeau": "Ajoute une touche personnelle.",
                 "Animations": "Décide comment il réagit.",
-                "Réglages": "Ajuste sa taille et sa vitesse."}[nom]
+                "Réglages": "Ajuste sa taille et sa vitesse.",
+                "Apparence": "Personnalise ton menu."}[nom]
         label(self.centre, aide).pack(anchor="w")
         tk.Frame(self.centre, bg=ACC, height=3, width=48).pack(anchor="w", pady=(6, 8))
         getattr(self, "p_" + nom.lower().replace("é", "e"))(self.centre)
@@ -263,6 +288,23 @@ class App:
         self.curseur(p, "Taille", "taille", 48, 180)
         self.curseur(p, "Vitesse de suivi", "vitesse", 3, 60)
         label(p, "Vos fichiers sont rangés ici :\n" + str(RACINE), wraplength=400, justify="left").pack(anchor="w", pady=24)
+
+    def p_apparence(self, p):
+        def changer(cle, val):
+            self.c[cle] = val; self.construire("Apparence")
+        label(p, "Thème", 12, TXT).pack(anchor="w", pady=(10, 0))
+        f = self.rangee(p)
+        for n in THEMES:
+            bouton(f, n, lambda n=n: changer("theme", n), ACC if self.c["theme"] == n else CARTE, width=9).pack(side="left", padx=(0, 6))
+        label(p, "Couleur principale", 12, TXT).pack(anchor="w", pady=(14, 0))
+        f = self.rangee(p)
+        for col in ("#7c5cff", "#2f80ed", "#00a884", "#d97757", "#e0457b"):
+            bouton(f, "✓" if self.c["accent"] == col else "  ", lambda c=col: changer("accent", c), col, width=2).pack(side="left", padx=(0, 6))
+        def libre():
+            c = colorchooser.askcolor()[1]
+            if c: changer("accent", c)
+        bouton(f, "+", libre).pack(side="left")
+        self.curseur(p, "Opacité du menu (%)", "opacite", 60, 100)
 
     def curseur(self, p, titre, cle, mini, maxi):
         l = label(p, f"{titre} : {self.c[cle]}", 12, TXT); l.pack(anchor="w", pady=(16, 4))
