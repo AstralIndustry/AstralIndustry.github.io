@@ -22,7 +22,7 @@ p{color:var(--d)}.hero p{margin:18px 0 28px;font-size:18px}
 .card,details{background:#ffffff08;border:1px solid #ffffff14;border-radius:16px;padding:22px}
 .card b{display:block;margin-bottom:6px;font-size:17px}details{margin-bottom:10px}summary{cursor:pointer;font-weight:600}details p{margin-top:8px}
 footer{text-align:center;color:#777ca5;font-size:13px;border-top:1px solid #ffffff14;margin-top:40px}
-header{position:sticky;top:0;z-index:5;background:#0c0e1ae6;backdrop-filter:blur(14px);border-bottom:1px solid #ffffff10}
+header{position:sticky;top:0;z-index:5;background:#0c0e1ae6;border-bottom:1px solid #ffffff10}
 nav{display:flex;gap:6px;flex-wrap:wrap}nav a{margin:0;padding:8px 16px;border-radius:999px;transition:.2s}nav a:hover,nav a.on{background:#ffffff14;color:#fff}
 .btn{border-radius:999px;background:linear-gradient(135deg,#7c5cff,#b05cff)}.btn:hover{filter:brightness(1.12)}
 .btn.clair{background:#ffffff0d;border:1px solid #ffffff2a;box-shadow:none;margin-left:10px}
@@ -36,12 +36,9 @@ th,td{text-align:left;padding:14px 18px;border-bottom:1px solid #ffffff10}th{wid
 .anim{opacity:0}.anim.vu{animation:monter .8s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--delai,0s)}
 @keyframes monter{from{opacity:0;translate:0 46px;scale:.96}to{opacity:1;translate:0 0;scale:1}}
 #barre{position:fixed;top:0;left:0;height:3px;width:100%;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#7c5cff,#ff6fb5);z-index:10}
-.halo{position:fixed;width:420px;height:420px;border-radius:50%;filter:blur(110px);opacity:.28;z-index:-1;pointer-events:none;animation:flotter 14s ease-in-out infinite alternate}
-.h1{background:#7c5cff;top:-120px;left:-100px}.h2{background:#ff6fb5;bottom:-160px;right:-120px;animation-delay:-7s}
-@keyframes flotter{to{translate:120px 90px;scale:1.25}}
-h1 span{background:linear-gradient(90deg,#a08bff,#ff8fc7,#a08bff);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:briller 5s linear infinite}
+h1 span{background:linear-gradient(90deg,#a08bff,#ff8fc7,#a08bff);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;}
 @keyframes briller{to{background-position:200% center}}
-.final .btn{animation:pulser 2.4s infinite}@keyframes pulser{50%{box-shadow:0 0 0 14px #7c5cff22,0 10px 34px #7c5cff88}}
+@keyframes pulser{50%{box-shadow:0 0 0 14px #7c5cff22,0 10px 34px #7c5cff88}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}.anim{opacity:1}}
 h2{font-size:clamp(28px,4vw,38px);text-align:center;margin-bottom:32px}
 .trois{grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}.trois .card{padding:30px}
@@ -55,8 +52,15 @@ summary::after{content:"+";font-size:26px;line-height:1;color:#a08bff}details[op
 details p{margin:0;padding:0 28px 24px;font-size:17px}
 .card i svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:.3s}
 .card i circle{fill:#7c5cff}.card:hover i svg{transform:rotate(-8deg) scale(1.15)}
+html,body{width:100%;overflow-x:hidden}
+body{min-height:100vh;background:radial-gradient(900px 600px at 0 0,#2a216055,transparent),radial-gradient(900px 600px at 100% 40%,#5a214c33,transparent),#0c0e1a}
+header,section,footer{max-width:none;width:100%;padding-left:max(20px,calc((100% - 1280px)/2));padding-right:max(20px,calc((100% - 1280px)/2))}
+header{background:#0c0e1af5}#faq,.pas{max-width:none}.pas{margin:0}
+.hero{min-height:calc(100vh - 80px)}#demo{height:min(460px,60vh)}
+#blob{left:0;top:0;will-change:transform}
+@media(max-width:700px){.hero{min-height:0}.btn.clair{margin:12px 0 0}}
 </style></head><body>
-<div id="barre"></div><div class="halo h1"></div><div class="halo h2"></div>
+<div id="barre"></div>
 <header><strong>AstralIndustry</strong><nav><a href="#accueil">Accueil</a><a href="#resume">Résumé</a></nav></header>
 
 <main id="page-accueil">
@@ -123,10 +127,14 @@ const d=document.getElementById('demo'),b=document.getElementById('blob');
 let x=80,y=80,cx=180,cy=130,vu=-9999;
 d.onpointermove=e=>{const r=d.getBoundingClientRect();cx=e.clientX-r.left;cy=e.clientY-r.top;vu=performance.now()};
 d.onpointerdown=e=>{d.onpointermove(e);b.classList.remove('saut');b.offsetWidth;b.classList.add('saut')};
+let visible=true,enPause=false;
 (function suivre(t){
+t=t||0;
 if(t-vu>2000){cx=d.clientWidth*(.5+.3*Math.cos(t/900));cy=d.clientHeight*(.45+.22*Math.sin(t/600))}
 x+=(Math.max(0,Math.min(d.clientWidth-86,cx-43))-x)*.08;y+=(Math.max(0,Math.min(d.clientHeight-74,cy-37))-y)*.08;
-b.style.left=x+'px';b.style.top=y+'px';requestAnimationFrame(suivre)})(0);
+window.relancer=()=>{enPause=false;requestAnimationFrame(suivre)};
+b.style.transform='translate3d('+x+'px,'+y+'px,0)';if(visible)requestAnimationFrame(suivre);else enPause=true})(0);
+new IntersectionObserver(l=>{visible=l[l.length-1].isIntersecting;if(visible&&enPause)relancer()}).observe(d);
 // apparition au défilement
 const guetteur=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting){e.target.classList.add('vu');guetteur.unobserve(e.target)}}),{threshold:.12});
 document.querySelectorAll('.hero>div,h2,.card,details,.final,table,#page-resume h1').forEach(e=>{
