@@ -1,5 +1,5 @@
 """Installateur - AstralIndustry"""
-import shutil, subprocess, sys, threading, tkinter as tk
+import py_compile, subprocess, sys, threading, tkinter as tk
 from pathlib import Path
 from tkinter import filedialog
 
@@ -92,18 +92,78 @@ def travail(dossier, faire_raccourci):
         options = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
         subprocess.run([sys.executable, "-m", "pip", "install", "pillow"], check=True, capture_output=True, **options)
         avance[0] = 2
-        if dossier != SOURCE:
-            shutil.copy2(SOURCE / "app.py", dossier / "app.py")
+        cible = dossier / "app.pyc"
+        for ancien in (cible, dossier / "app.py"):
+            if dossier != SOURCE and ancien.exists():
+                ancien.chmod(0o666)
+                ancien.unlink()
+        py_compile.compile(str(SOURCE / "app.py"), cfile=str(cible), dfile="app.py", doraise=True)
+        if sys.platform == "win32":
+            subprocess.run(["attrib", "+H", "+R", str(cible)], check=True, **options)
         avance[0] = 3
         if faire_raccourci and sys.platform == "win32":
             q = lambda v: str(v).replace("'", "''")
             ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
                   "[Environment]::GetFolderPath('Desktop')+'\\Compagnon de souris.lnk');"
-                  f"$s.TargetPath='{q(python)}';$s.Arguments='\"{q(dossier / 'app.py')}\"';$s.Save()")
+                  f"$s.TargetPath='{q(python)}';$s.Arguments='\"{q(dossier / 'app.pyc')}\"';$s.Save()")
             subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, **options)
         resultat.append("")
-    except (OSError, subprocess.CalledProcessError) as e:
+    except (OSError, subprocess.CalledProcessError, py_compile.PyCompileError) as e:
         resultat.append(str(e))
+
+
+LICENCE = """LICENCE PROPRIÉTAIRE - TOUS DROITS RÉSERVÉS
+© 2026 AstralIndustry
+
+Cette licence couvre le logiciel « Compagnon de souris », son code source, son site web,
+ses textes et ses éléments graphiques créés par AstralIndustry.
+
+1. Autorisé : télécharger, installer et utiliser gratuitement le logiciel pour un usage
+   personnel et non commercial.
+
+2. Interdit sans autorisation écrite d'AstralIndustry :
+   - copier, republier ou redistribuer le logiciel, le site ou leur code ;
+   - les modifier ou créer une œuvre dérivée ;
+   - les vendre ou les utiliser à des fins commerciales ;
+   - retirer cette licence ou la mention « Droits réservés ».
+
+3. Les droits accordés aux utilisateurs de GitHub par ses conditions d'utilisation
+   (consulter et « forker » un dépôt public) restent applicables.
+
+4. Les composants tiers (Python, Pillow) gardent leurs propres licences.
+   Les images et sons ajoutés par l'utilisateur restent à leurs auteurs.
+
+5. Le non-respect de cette licence met fin à l'autorisation d'utilisation et peut donner
+   lieu à des poursuites.
+
+6. Le logiciel est fourni « en l'état », sans garantie, dans les limites permises par la loi.
+"""
+accepte = []
+choix_final = []
+
+
+def ecran_licence(dossier):
+    for w in f.winfo_children():
+        w.destroy()
+    texte("Licence d'utilisation", 20, TXT)
+    zone = tk.Text(f, width=68, height=18, wrap="word", bg=CARTE, fg=TXT, relief="flat",
+                   padx=14, pady=12, font=("Segoe UI", 10))
+    zone.insert("1.0", LICENCE)
+    zone.config(state="disabled")
+    zone.pack(pady=10)
+    coche = tk.BooleanVar(value=False)
+
+    def valider():
+        accepte.append(True)
+        subprocess.Popen([str(python), str(dossier / "app.pyc")])
+        f.destroy()
+
+    valide = bouton(f, "Valider", valider, ACC, 480)
+    tk.Checkbutton(f, text="Je respecte la licence", variable=coche, bg=FOND, fg=TXT, selectcolor=CARTE,
+                   activebackground=FOND, activeforeground=TXT, font=("Segoe UI", 11),
+                   command=lambda: valide.regler(actif=coche.get())).pack(anchor="w", pady=6)
+    valide.pack(fill="x")
+    valide.regler(actif=False)
 
 
 def suivre(dossier):
@@ -116,12 +176,7 @@ def suivre(dossier):
         action.regler(texte="Réessayer", actif=True)
     elif fini and avance[1] >= 100:
         etat.config(text="100 %  -  Installation terminée", fg="#4fe0a8")
-
-        def lancer():
-            subprocess.Popen([str(python), str(dossier / "app.py")])
-            f.destroy()
-
-        action.regler(texte="Lancer l'application", action=lancer, actif=True)
+        f.after(800, ecran_licence, dossier)
     else:
         etat.config(text=f"{int(avance[1])} %", fg=DOUX)
         f.after(40, suivre, dossier)
@@ -130,6 +185,7 @@ def suivre(dossier):
 def installer():
     resultat.clear(); avance[:] = [0, 0]
     dossier = Path(choix.get()).expanduser().resolve()
+    choix_final[:] = [dossier]
     action.regler(texte="Installation en cours...", actif=False)
     threading.Thread(target=travail, args=(dossier, raccourci.get()), daemon=True).start()
     suivre(dossier)
@@ -138,3 +194,9 @@ def installer():
 action = bouton(f, "Installer", installer, ACC, 480)
 action.pack(fill="x", pady=(12, 0))
 f.mainloop()
+if resultat == [""] and not accepte:  # licence refusée : on retire l'application
+    cible = Path(choix_final[0]) / "app.pyc"
+    if cible.exists():
+        cible.chmod(0o666)
+        cible.unlink()
+sys.exit(0 if accepte else 1)
