@@ -115,55 +115,120 @@ def travail(dossier, faire_raccourci):
 LICENCE = """LICENCE PROPRIÉTAIRE - TOUS DROITS RÉSERVÉS
 © 2026 AstralIndustry
 
-Cette licence couvre le logiciel « Compagnon de souris », son code source, son site web,
-ses textes et ses éléments graphiques créés par AstralIndustry.
+1. OBJET
+Cette licence couvre le logiciel « Compagnon de souris », son installateur, son code source,
+son site web, ses textes, son logo et les éléments graphiques et sonores créés par AstralIndustry.
 
-1. Autorisé : télécharger, installer et utiliser gratuitement le logiciel pour un usage
-   personnel et non commercial.
+2. DÉFINITIONS
+« Logiciel » désigne tous les éléments cités à l'article 1.
+« Utilisateur » désigne toute personne qui installe ou utilise le Logiciel.
 
-2. Interdit sans autorisation écrite d'AstralIndustry :
-   - copier, republier ou redistribuer le logiciel, le site ou leur code ;
-   - les modifier ou créer une œuvre dérivée ;
-   - les vendre ou les utiliser à des fins commerciales ;
-   - retirer cette licence ou la mention « Droits réservés ».
+3. DROITS ACCORDÉS
+L'Utilisateur reçoit un droit gratuit, non exclusif et non transférable d'installer et
+d'utiliser le Logiciel pour un usage personnel et non commercial.
 
-3. Les droits accordés aux utilisateurs de GitHub par ses conditions d'utilisation
-   (consulter et « forker » un dépôt public) restent applicables.
+4. CE QUI EST INTERDIT SANS AUTORISATION ÉCRITE
+- copier, republier, héberger ou redistribuer le Logiciel, le site ou leur code ;
+- modifier le Logiciel ou créer une œuvre dérivée ;
+- vendre, louer ou utiliser le Logiciel à des fins commerciales ;
+- le présenter comme sa propre création ;
+- retirer cette licence, le nom AstralIndustry ou la mention des droits réservés.
+Les exceptions prévues par la loi restent applicables.
 
-4. Les composants tiers (Python, Pillow) gardent leurs propres licences.
-   Les images et sons ajoutés par l'utilisateur restent à leurs auteurs.
+5. PROPRIÉTÉ
+Le Logiciel reste la propriété d'AstralIndustry. L'installer ne transfère aucun droit
+de propriété intellectuelle.
 
-5. Le non-respect de cette licence met fin à l'autorisation d'utilisation et peut donner
-   lieu à des poursuites.
+6. CONTENUS DE L'UTILISATEUR
+Les dessins, images et sons ajoutés par l'Utilisateur restent à lui ou à leurs auteurs.
+L'Utilisateur doit avoir le droit de les utiliser.
 
-6. Le logiciel est fourni « en l'état », sans garantie, dans les limites permises par la loi.
+7. COMPOSANTS TIERS
+Python, Pillow et les autres composants tiers gardent leurs propres licences.
+
+8. GITHUB
+Les droits accordés par les conditions d'utilisation de GitHub (consulter et « forker »
+un dépôt public) restent applicables.
+
+9. GARANTIE ET RESPONSABILITÉ
+Le Logiciel est fourni « en l'état », sans garantie de fonctionnement continu ou sans erreur.
+La responsabilité d'AstralIndustry est limitée dans la mesure permise par la loi.
+
+10. FIN DE LA LICENCE
+Le non-respect de la licence met fin au droit d'utiliser le Logiciel. L'Utilisateur doit
+alors le supprimer. AstralIndustry peut engager les poursuites prévues par la loi.
+
+11. DROIT APPLICABLE
+La licence est soumise au droit français, sans priver l'Utilisateur des protections
+obligatoires dont il bénéficie.
+"""
+CONDITIONS = """CONDITIONS D'UTILISATION - Compagnon de souris
+
+1. ACCEPTATION
+En validant, tu acceptes ces conditions. Si tu es mineur, demande l'accord d'un parent.
+
+2. FONCTIONNEMENT
+Le logiciel affiche un personnage qui suit la souris. Il détecte le clic gauche pour
+jouer une animation. Il n'enregistre pas ce que tu tapes ni ce que tu fais à l'écran.
+
+3. DONNÉES
+L'application ne transmet pas de données à AstralIndustry. Tes réglages et fichiers
+restent sur ton ordinateur. L'installation télécharge des fichiers depuis Internet
+(GitHub et le dépôt de paquets Python), qui ont leurs propres règles de confidentialité.
+
+4. BON USAGE
+N'utilise pas le logiciel pour gêner ou tromper quelqu'un, et ne l'installe pas sur
+l'ordinateur d'une autre personne sans son accord.
+
+5. CONTENUS
+N'importe pas d'images ou de sons illégaux ou que tu n'as pas le droit d'utiliser.
+
+6. ARRÊT ET DÉSINSTALLATION
+Le bouton STOP arrête le personnage. Pour désinstaller, supprime le dossier
+d'installation et le raccourci.
+
+7. MISES À JOUR
+Ces conditions peuvent évoluer avec les nouvelles versions.
 """
 accepte = []
 choix_final = []
 
 
-def ecran_licence(dossier):
+def ecran(titre, contenu, case, suite):
     for w in f.winfo_children():
         w.destroy()
-    texte("Licence d'utilisation", 20, TXT)
-    zone = tk.Text(f, width=68, height=18, wrap="word", bg=CARTE, fg=TXT, relief="flat",
+    texte(titre, 20, TXT)
+    cadre = tk.Frame(f, bg=CARTE)
+    cadre.pack(pady=10)
+    zone = tk.Text(cadre, width=66, height=17, wrap="word", bg=CARTE, fg=TXT, relief="flat",
                    padx=14, pady=12, font=("Segoe UI", 10))
-    zone.insert("1.0", LICENCE)
+    barre_cote = tk.Scrollbar(cadre, command=zone.yview, width=16)
+    zone.config(yscrollcommand=barre_cote.set)
+    barre_cote.pack(side="right", fill="y")
+    zone.pack(side="left")
+    zone.insert("1.0", contenu)
     zone.config(state="disabled")
-    zone.pack(pady=10)
     coche = tk.BooleanVar(value=False)
-
-    def valider():
-        accepte.append(True)
-        subprocess.Popen([str(python), str(dossier / "app.pyc")])
-        f.destroy()
-
-    valide = bouton(f, "Valider", valider, ACC, 480)
-    tk.Checkbutton(f, text="Je respecte la licence", variable=coche, bg=FOND, fg=TXT, selectcolor=CARTE,
+    valide = bouton(f, "Valider", suite, ACC, 480)
+    tk.Checkbutton(f, text=case, variable=coche, bg=FOND, fg=TXT, selectcolor=CARTE,
                    activebackground=FOND, activeforeground=TXT, font=("Segoe UI", 11),
                    command=lambda: valide.regler(actif=coche.get())).pack(anchor="w", pady=6)
     valide.pack(fill="x")
     valide.regler(actif=False)
+
+
+def ecran_licence(dossier):
+    ecran("Licence d'utilisation", LICENCE, "Je respecte la licence",
+          lambda: ecran_conditions(dossier))
+
+
+def ecran_conditions(dossier):
+    def ouvrir():
+        accepte.append(True)
+        subprocess.Popen([str(python), str(dossier / "app.pyc")])
+        f.destroy()
+
+    ecran("Conditions d'utilisation", CONDITIONS, "J'accepte les conditions d'utilisation", ouvrir)
 
 
 def suivre(dossier):
