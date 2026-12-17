@@ -1,25 +1,49 @@
 LICENCE PROPRIÉTAIRE - TOUS DROITS RÉSERVÉS
 © 2026 AstralIndustry
 
-Cette licence couvre le logiciel « Compagnon de souris », son code source, son site web,
-ses textes et ses éléments graphiques créés par AstralIndustry.
+1. OBJET
+Cette licence couvre le logiciel « Compagnon de souris », son installateur, son code source,
+son site web, ses textes, son logo et les éléments graphiques et sonores créés par AstralIndustry.
 
-1. Autorisé : télécharger, installer et utiliser gratuitement le logiciel pour un usage
-   personnel et non commercial.
+2. DÉFINITIONS
+« Logiciel » désigne tous les éléments cités à l'article 1.
+« Utilisateur » désigne toute personne qui installe ou utilise le Logiciel.
 
-2. Interdit sans autorisation écrite d'AstralIndustry :
-   - copier, republier ou redistribuer le logiciel, le site ou leur code ;
-   - les modifier ou créer une œuvre dérivée ;
-   - les vendre ou les utiliser à des fins commerciales ;
-   - retirer cette licence ou la mention « Droits réservés ».
+3. DROITS ACCORDÉS
+L'Utilisateur reçoit un droit gratuit, non exclusif et non transférable d'installer et
+d'utiliser le Logiciel pour un usage personnel et non commercial.
 
-3. Les droits accordés aux utilisateurs de GitHub par ses conditions d'utilisation
-   (consulter et « forker » un dépôt public) restent applicables.
+4. CE QUI EST INTERDIT SANS AUTORISATION ÉCRITE
+- copier, republier, héberger ou redistribuer le Logiciel, le site ou leur code ;
+- modifier le Logiciel ou créer une œuvre dérivée ;
+- vendre, louer ou utiliser le Logiciel à des fins commerciales ;
+- le présenter comme sa propre création ;
+- retirer cette licence, le nom AstralIndustry ou la mention des droits réservés.
+Les exceptions prévues par la loi restent applicables.
 
-4. Les composants tiers (Python, Pillow) gardent leurs propres licences.
-   Les images et sons ajoutés par l'utilisateur restent à leurs auteurs.
+5. PROPRIÉTÉ
+Le Logiciel reste la propriété d'AstralIndustry. L'installer ne transfère aucun droit
+de propriété intellectuelle.
 
-5. Le non-respect de cette licence met fin à l'autorisation d'utilisation et peut donner
-   lieu à des poursuites.
+6. CONTENUS DE L'UTILISATEUR
+Les dessins, images et sons ajoutés par l'Utilisateur restent à lui ou à leurs auteurs.
+L'Utilisateur doit avoir le droit de les utiliser.
 
-6. Le logiciel est fourni « en l'état », sans garantie, dans les limites permises par la loi.
+7. COMPOSANTS TIERS
+Python, Pillow et les autres composants tiers gardent leurs propres licences.
+
+8. GITHUB
+Les droits accordés par les conditions d'utilisation de GitHub (consulter et « forker »
+un dépôt public) restent applicables.
+
+9. GARANTIE ET RESPONSABILITÉ
+Le Logiciel est fourni « en l'état », sans garantie de fonctionnement continu ou sans erreur.
+La responsabilité d'AstralIndustry est limitée dans la mesure permise par la loi.
+
+10. FIN DE LA LICENCE
+Le non-respect de la licence met fin au droit d'utiliser le Logiciel. L'Utilisateur doit
+alors le supprimer. AstralIndustry peut engager les poursuites prévues par la loi.
+
+11. DROIT APPLICABLE
+La licence est soumise au droit français, sans priver l'Utilisateur des protections
+obligatoires dont il bénéficie.
