@@ -4,3 +4,5 @@ mkdir $d -Force | Out-Null
 irm "$u/app.py" -OutFile "$d\app.py"
 irm "$u/install.py" -OutFile "$d\install.py"
 python "$d\install.py"
+if ($LASTEXITCODE -ne 0) { exit 1 }
+Remove-Item $d -Recurse -Force
