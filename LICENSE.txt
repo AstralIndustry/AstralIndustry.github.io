@@ -1,0 +1,25 @@
+LICENCE PROPRIÉTAIRE - TOUS DROITS RÉSERVÉS
+© 2026 AstralIndustry
+
+Cette licence couvre le logiciel « Compagnon de souris », son code source, son site web,
+ses textes et ses éléments graphiques créés par AstralIndustry.
+
+1. Autorisé : télécharger, installer et utiliser gratuitement le logiciel pour un usage
+   personnel et non commercial.
+
+2. Interdit sans autorisation écrite d'AstralIndustry :
+   - copier, republier ou redistribuer le logiciel, le site ou leur code ;
+   - les modifier ou créer une œuvre dérivée ;
+   - les vendre ou les utiliser à des fins commerciales ;
+   - retirer cette licence ou la mention « Droits réservés ».
+
+3. Les droits accordés aux utilisateurs de GitHub par ses conditions d'utilisation
+   (consulter et « forker » un dépôt public) restent applicables.
+
+4. Les composants tiers (Python, Pillow) gardent leurs propres licences.
+   Les images et sons ajoutés par l'utilisateur restent à leurs auteurs.
+
+5. Le non-respect de cette licence met fin à l'autorisation d'utilisation et peut donner
+   lieu à des poursuites.
+
+6. Le logiciel est fourni « en l'état », sans garantie, dans les limites permises par la loi.
