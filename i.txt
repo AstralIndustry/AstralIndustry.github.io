@@ -1,8 +1,13 @@
+$ProgressPreference = "SilentlyContinue"
+Write-Host "[ 25 %] Preparation..." -ForegroundColor Magenta
 $u = "https://AstralIndustry.github.io"
 $d = "$env:TEMP\compagnon"
 mkdir $d -Force | Out-Null
+Write-Host "[ 50 %] Telechargement de l'application..." -ForegroundColor Magenta
 irm "$u/app.py" -OutFile "$d\app.py"
+Write-Host "[ 75 %] Telechargement de l'installateur..." -ForegroundColor Magenta
 irm "$u/install.py" -OutFile "$d\install.py"
+Write-Host "[100 %] Ouverture de la fenetre d'installation..." -ForegroundColor Green
 python "$d\install.py"
 if ($LASTEXITCODE -ne 0) { exit 1 }
 Remove-Item $d -Recurse -Force
